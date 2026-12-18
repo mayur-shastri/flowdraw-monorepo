@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import expressAsyncHandler from "express-async-handler";
+import type { UpdateDiagramBody } from "@flowdraw/core";
 import DiagramService from "../services/diagram.service";
 
 class DiagramController {
@@ -49,7 +50,7 @@ class DiagramController {
     static updateDiagram = expressAsyncHandler(async (req: AuthenticatedRequest, res: Response)=>{
         const user = req.user;
         const {id} = req.params;
-        const {updatedElements, updatedConnections, updatedTitle} = req.body;
+        const {updatedElements, updatedConnections, updatedTitle} = req.body as UpdateDiagramBody;
         const updatedDiagram = await DiagramService.updateDiagram(user.id, id, updatedElements, updatedConnections, updatedTitle);
         if(!updatedDiagram){
             res.status(400).json({ error: "Failed to save diagram" });
