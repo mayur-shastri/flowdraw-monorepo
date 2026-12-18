@@ -1,0 +1,24 @@
+{
+  "name": "flowdraw-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FlowDraw system-design platform: frontend, backend, and MCP server in one pnpm workspace.",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:frontend": "pnpm --filter @flowdraw/frontend dev",
+    "dev:backend": "pnpm --filter @flowdraw/flowdraw-backend dev",
+    "dev:mcp": "pnpm --filter @flowdraw/mcp-server dev",
+    "build": "pnpm -r build",
+    "build:frontend": "pnpm --filter @flowdraw/frontend build",
+    "build:backend": "pnpm --filter @flowdraw/flowdraw-backend build",
+    "build:mcp": "pnpm --filter @flowdraw/mcp-server build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "db:migrate": "pnpm --filter @flowdraw/flowdraw-backend prisma migrate deploy",
+    "compose:up": "docker compose -f deploy/compose.yml up -d --build",
+    "compose:down": "docker compose -f deploy/compose.yml down"
+  }
+}
