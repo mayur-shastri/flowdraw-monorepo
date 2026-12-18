@@ -105,10 +105,8 @@ const Dashboard = () => {
                 toast.error(response.data.message || 'Failed to create new drawing');
                 return;
             }
-            setCurrentDiagramIdPersistently((prev: any) => {
-                setItemLocalStorage(response.data.id, []);
-                return response.data.id;
-            });
+            setItemLocalStorage(response.data.id, []);
+            setCurrentDiagramIdPersistently(response.data.id);
             toast.success(response.data.message || 'New drawing created successfully');
             navigate('/draw');
         } catch (error: any) {

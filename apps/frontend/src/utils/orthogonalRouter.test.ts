@@ -28,7 +28,7 @@ function testRect(id: string, x: number, y: number, w: number, h: number): DrawE
     },
     isSelected: false,
     connectionIds: [],
-    version: new Date(0),
+    version: 0,
     isDeleted: false,
     versionNonce: 0,
   } as DrawElement;

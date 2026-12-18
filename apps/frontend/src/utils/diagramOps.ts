@@ -362,7 +362,7 @@ export function wrapInFrame(
     },
     isSelected: false,
     connectionIds: [],
-    version: new Date(),
+    version: Date.now(),
     versionNonce: Math.random(),
     isDeleted: false,
   };

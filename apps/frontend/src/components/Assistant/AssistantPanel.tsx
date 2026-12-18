@@ -8,7 +8,6 @@ import {
   Plus,
   Send,
   Square,
-  Wand2,
   X,
 } from "lucide-react";
 import type { AssistantContextRef, AssistantMessage } from "../../assistant/types";
@@ -23,7 +22,6 @@ interface AssistantPanelProps {
   width: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
-  onGenerateWithAI: () => void;
   /** Canvas context attached to the composer (stable ids, §8). */
   contextRefs: AssistantContextRef[];
   aliveIds: Set<string>;
@@ -185,7 +183,6 @@ export function AssistantPanel({
   width,
   onWidthChange,
   onClose,
-  onGenerateWithAI,
   contextRefs,
   aliveIds,
   selectionCount,
@@ -318,16 +315,8 @@ export function AssistantPanel({
             <p className="mx-auto mt-1 max-w-56 text-xs leading-relaxed text-slate-400">
               {runtime.connected
                 ? "Describe a change. Review the proposal, then apply it."
-                : "The agent harness is not connected yet. Generate diagrams with AI, or wait for the runtime."}
+                : "The agent harness is not connected yet."}
             </p>
-            <button
-              type="button"
-              onClick={onGenerateWithAI}
-              className="fd-focus mx-auto mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-3 text-[13px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <Wand2 className="h-4 w-4" />
-              Generate with AI
-            </button>
           </div>
         ) : (
           messages.map((m) => (

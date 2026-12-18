@@ -31,7 +31,7 @@ export type ElementBase = {
   text?: string;
   isMarkedForDeletion?: boolean;
   connectionIds: string[];
-  version: Date;
+  version: number;
   isDeleted: boolean;
   versionNonce: number;
 };
@@ -199,7 +199,7 @@ export type Connection = {
   startAngle?: number; // Angle from start element's center
   endAngle?: number;   // Angle from end element's center
   arrowElementId: string; // Optional reference to visual arrow
-  version: Date;
+  version: number;
   isDeleted: boolean;
   versionNonce: number; // a random number between 0 and 1
 };

@@ -22,6 +22,8 @@ type ButtonGroupProps = {
     embedded?: boolean;
     /** Controlled invite modal (lets the header Share button open it). */
     inviteOpen?: boolean;
+    canEdit: boolean;
+    canShare: boolean;
     onInviteOpenChange?: (open: boolean) => void;
 };
 
@@ -30,6 +32,8 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
   embedded = false,
   inviteOpen: controlledInviteOpen,
   onInviteOpenChange,
+  canEdit,
+  canShare,
 }) => {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -46,7 +50,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
 
   // Save modal state/logic
   const [showSave, setShowSave] = useState(false);
-  const [newTitle, setNewTitle] = useState(diagramTitle);            // <-- CHANGED: single input only
+  const [newTitle, setNewTitle] = useState(diagramTitle ?? "");
   const { save, saving } = useDiagramSave();
 
   const { currentDiagramId } = useDiagramContext();
@@ -126,7 +130,6 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
     reader.readAsText(file);
   };
 
-  const openMenu = () => setMenuOpen(true);
   const closeMenu = () => setMenuOpen(false);
   const toggleMenu = () => setMenuOpen((v) => !v);
 
@@ -157,16 +160,18 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
 
   // Save logic lives in useDiagramSave so the header shares one code path.
   const doSave = useCallback(async () => {
-    const ok = await save(newTitle ?? "");
+    if (!canEdit) return;
+    const ok = await save(newTitle);
     if (ok) {
       setShowSave(false);
       setNewTitle("");
     }
-  }, [save, newTitle]);
+  }, [save, newTitle, canEdit]);
 
   // Invite logic
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canShare) return;
     setSendingInvite(true);
     try {
       const {
@@ -235,7 +240,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             role="menuitem"
             onClick={() => {
               closeMenu();
-              setShowInvite(true);
+              if (canShare) setShowInvite(true);
             }}
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
           >
@@ -249,7 +254,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               // Pre-fill the title field with the current diagram title
               setNewTitle(diagramTitle ?? "");           // <-- CHANGED: prefill
-              setShowSave(true);
+              if (canEdit) setShowSave(true);
             }}
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
           >

@@ -12,6 +12,7 @@ import type { AssistantContextRef } from "../assistant/types";
 import Toolbar from "../components/Toolbar/Toolbar";
 import ZoomPanel from "../components/ZoomPanel";
 import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
+import { normalizeConnection, normalizeElement } from "../utils/legacyNormalize";
 import { useDiagramContext } from "../contexts/DiagramContext/DiagramContext";
 import { useNavigate } from "react-router-dom";
 import { useWebsocketSignaling } from "../hooks/useWebsocketSignaling";
@@ -60,20 +61,24 @@ function DrawingApp() {
     const { currentDiagramId } = useDiagramContext();
     const navigate = useNavigate();
 
-    const { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef } = useWebsocketSignaling();
+    const { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef, peerCanEditRef, channelVersion } = useWebsocketSignaling();
 
     const [loading, setLoading] = useState<boolean>(true);
 
     const initializeElements = () => {
         if (!currentDiagramId) return [];
         const stored = getItemLocalStorage(`${currentDiagramId}_elements`);
-        return Array.isArray(stored) ? stored : [];
+        return Array.isArray(stored)
+            ? stored.map(normalizeElement).filter((el): el is DrawElement => el !== null)
+            : [];
     };
 
     const initializeConnections = () => {
         if (!currentDiagramId) return [];
         const stored = getItemLocalStorage(`${currentDiagramId}_connections`);
-        return Array.isArray(stored) ? stored : [];
+        return Array.isArray(stored)
+            ? stored.map(normalizeConnection).filter((conn): conn is Connection => conn !== null)
+            : [];
     };
 
     const [elements, setElements] = useState<DrawElement[]>(initializeElements);
@@ -83,8 +88,9 @@ function DrawingApp() {
     // Editor shell state: panel layout persists across reloads; canvas
     // state (zoom, pan, selection, diagram) is untouched by shell changes.
     const [layout, setLayout] = useState(loadLayout);
+    const [accessLevel, setAccessLevel] = useState<"OWNER" | "EDIT" | "VIEW" | null>(null);
+    const canEdit = accessLevel === "OWNER" || accessLevel === "EDIT";
     const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-    const [aiOpen, setAiOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
     // Assistant context + slash picker (Phase C). Refs hold stable entity
     // ids; labels resolve live so aliveness is always current.
@@ -310,12 +316,14 @@ function DrawingApp() {
     }, [layout]);
 
     const handleSave = useCallback(async () => {
+        if (!canEdit) return;
         setSaveStatus("saving");
         const ok = await saveDiagram(diagramTitle ?? "");
         setSaveStatus(ok ? "saved" : "error");
-    }, [saveDiagram, diagramTitle]);
+    }, [saveDiagram, diagramTitle, canEdit]);
 
     const handleRename = useCallback(async (title: string) => {
+        if (!canEdit) return;
         if (title.trim() === (diagramTitle ?? "")) return;
         setSaveStatus("saving");
         const ok = await saveDiagram(title);
@@ -478,6 +486,7 @@ function DrawingApp() {
     }, [scale, panOffset]);
 
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
+        if (!canEdit && e.code !== "Space") return;
         // Slash-command component picker: canvas focused, not panning, not
         // typing anywhere. Never intercepts text editing or assistant input.
         if (e.key === '/' && !isPanning && !slashPos && document.activeElement === document.body) {
@@ -525,7 +534,7 @@ function DrawingApp() {
             setIsPanning(true);
             document.body.style.cursor = 'grab';
         }
-    }, [deleteSelectedElements, duplicateSelectedElements, elements, handleUndo, handleRedo, isPanning, selectedElementIds, setElementsWithUndo, slashPos]);
+    }, [canEdit, deleteSelectedElements, duplicateSelectedElements, elements, handleUndo, handleRedo, isPanning, selectedElementIds, setElementsWithUndo, slashPos]);
 
     const handleKeyUp = useCallback((e: KeyboardEvent) => {
         if (e.key === ' ') {
@@ -591,6 +600,7 @@ function DrawingApp() {
                     return mergedConnections;
                 });
 
+                setAccessLevel(data.accessLevel);
                 setDiagramTitle(typeof data.title === "string" ? data.title : null);
             } catch {
                 // Never trap the editor on the loading screen: fall back to
@@ -602,6 +612,7 @@ function DrawingApp() {
             }
         }
 
+        setAccessLevel(null);
         getDiagramFromDatabase();
     }, [currentDiagramId]);
 
@@ -711,6 +722,8 @@ function DrawingApp() {
                         diagramTitle={diagramTitle}
                         saveStatus={saveStatus}
                         saving={savingDiagram}
+                        canEdit={canEdit}
+                        canShare={accessLevel === "OWNER"}
                         onSave={() => void handleSave()}
                         onRename={(title) => void handleRename(title)}
                         onShare={() => setInviteOpen(true)}
@@ -722,6 +735,8 @@ function DrawingApp() {
                                 embedded
                                 diagramTitle={diagramTitle}
                                 inviteOpen={inviteOpen}
+                                canEdit={canEdit}
+                                canShare={accessLevel === "OWNER"}
                                 onInviteOpenChange={setInviteOpen}
                             />
                         }
@@ -737,7 +752,6 @@ function DrawingApp() {
                                 width={layout.assistantWidth}
                                 onWidthChange={(w) => setLayout(prev => ({ ...prev, assistantWidth: clampAssistantWidth(w) }))}
                                 onClose={() => setLayout(prev => ({ ...prev, assistantOpen: false, activePanel: null }))}
-                                onGenerateWithAI={() => setAiOpen(true)}
                                 contextRefs={contextRefs}
                                 aliveIds={aliveIds}
                                 selectionCount={selectedElementIds.length}
@@ -788,9 +802,10 @@ function DrawingApp() {
                             </aside>
                         )}
                         <div className="relative min-w-0 flex-1 bg-white dark:bg-slate-950">
-                            <Canvas />
+                            <Canvas canEdit={canEdit} peerCanEditRef={peerCanEditRef} channelVersion={channelVersion}
+                                setPeerElements={setElements} setPeerConnections={setConnections} />
                             <LibraryFlyout
-                                open={libraryOpen}
+                                open={canEdit && libraryOpen}
                                 pinned={layout.libraryPinned}
                                 onTogglePin={() => setLayout(prev => ({ ...prev, libraryPinned: !prev.libraryPinned }))}
                                 onClose={() => {
@@ -804,23 +819,21 @@ function DrawingApp() {
                                     }
                                 }}
                             />
-                            <Toolbar
+                            {canEdit && <Toolbar
                                 activeTool={activeTool}
                                 setActiveTool={handleSelectTool}
                                 panActive={isPanning}
                                 onTogglePan={handleTogglePan}
-                                aiOpen={aiOpen}
-                                onAiOpenChange={setAiOpen}
-                            />
-                            <CanvasUndoRedo
+                            />}
+                            {canEdit && <CanvasUndoRedo
                                 onUndo={handleUndo}
                                 onRedo={handleRedo}
                                 canUndo={undoStack.length > 0}
                                 canRedo={redoStack.length > 0}
-                            />
+                            />}
                             <ZoomPanel />
                         </div>
-                        {layout.inspectorOpen && selectedElements.length > 0 && (
+                        {canEdit && layout.inspectorOpen && selectedElements.length > 0 && (
                             <Inspector
                                 selectedElements={selectedElements}
                                 onStyleChange={updateStyle}

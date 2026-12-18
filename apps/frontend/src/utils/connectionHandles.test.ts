@@ -27,7 +27,7 @@ function shape(
     },
     isSelected: false,
     connectionIds: [],
-    version: new Date(0),
+    version: 0,
     isDeleted: false,
     versionNonce: 0,
   } as DrawElement;

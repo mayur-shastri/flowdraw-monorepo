@@ -41,7 +41,15 @@ import {
 } from '../../utils/diagramOps';
 import ContextMenu, { MENU_DIVIDER, type ContextMenuItem } from '../ContextMenu';
 
-const Canvas: React.FC = () => {
+type CanvasProps = {
+  canEdit: boolean;
+  peerCanEditRef: React.MutableRefObject<Record<string, boolean>>;
+  channelVersion: number;
+  setPeerElements: React.Dispatch<React.SetStateAction<DrawElement[]>>;
+  setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
+};
+
+const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }) => {
 
   const {
     elements,
@@ -93,7 +101,7 @@ const Canvas: React.FC = () => {
   const { resizeElements, rotateElements, setOriginalElements, setRotationStartPoint } = useRotateAndResizeElements();
   const { translateElements, setTranslationStartPositions } = useTranslateElements();
 
-  const { peerStates, setMyState, peerIdRef } = useWebRTC({ currentElement, isDrawing });
+  const { peerStates, setMyState, peerIdRef } = useWebRTC({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
 
   const handleContextMenu = (event: React.MouseEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -283,7 +291,7 @@ const Canvas: React.FC = () => {
         isSelected: true,
         text: '',
         connectionIds: [],
-        version: new Date(),
+        version: Date.now(),
         versionNonce: Math.random(),
         isDeleted: false
       };
@@ -308,7 +316,7 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -326,7 +334,7 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -344,7 +352,7 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -364,8 +372,11 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionId: "",
+          startSide: null,
+          endSide: null,
+          direction: "right",
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -385,7 +396,7 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -403,7 +414,7 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
@@ -421,19 +432,13 @@ const Canvas: React.FC = () => {
           isSelected: false,
           text: '',
           connectionIds: [],
-          version: new Date(),
+          version: Date.now(),
           versionNonce: Math.random(),
           isDeleted: false
         };
         break;
       default:
         return null;
-    }
-
-    // If the tool is 'text', trigger text editing for any shape
-    if (tool === 'text' && element) {
-      element.isSelected = true;
-      onTextEdit(element as TextElement);
     }
 
     return element;
@@ -455,6 +460,11 @@ const Canvas: React.FC = () => {
 
   const handleMouseDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const point = getCoordinates(event);
+    if (!canEdit) {
+      const hit = findElementAtPosition(point);
+      setSelectedElementIds(hit && !hit.isDeleted ? [hit.id] : []);
+      return;
+    }
     setStartPoint(point);
     if (tool !== 'arrow') {
       setHoveredElement(null);
@@ -668,8 +678,9 @@ const Canvas: React.FC = () => {
     const currentPoint = getCoordinates(event);
 
     setMyState((prev) => {
-      return { ...prev, cursorPosition: currentPoint };
+      return prev ? { ...prev, cursorPosition: currentPoint } : null;
     });
+    if (!canEdit) return;
 
     const deltaX = currentPoint.x - startPoint.x;
     const deltaY = currentPoint.y - startPoint.y;
@@ -682,7 +693,7 @@ const Canvas: React.FC = () => {
           // Calculate the closest point on the element's boundary to the cursor
           const closestPoint = calculateClosestBoundaryPoint(elementUnderCursor, currentPoint);
           setArrowStartPoint({
-            point: closestPoint,
+            point: closestPoint ?? currentPoint,
             elementId: elementUnderCursor.id
           });
         } else {
@@ -697,7 +708,7 @@ const Canvas: React.FC = () => {
           // Calculate the closest point on the element's boundary to the cursor
           const closestPoint = calculateClosestBoundaryPoint(elementUnderCursor, currentPoint);
           setArrowEndPoint({
-            point: closestPoint,
+            point: closestPoint ?? currentPoint,
             elementId: elementUnderCursor.id
           });
         } else {
@@ -829,7 +840,7 @@ const Canvas: React.FC = () => {
         // Update bounding box
         const xs = points.map(p => p.x);
         const ys = points.map(p => p.y);
-        updated.points = points;
+        if (updated.type === "freedraw") updated.points = points;
         updated.x = Math.min(...xs);
         updated.y = Math.min(...ys);
         updated.width = Math.max(...xs) - updated.x;
@@ -891,6 +902,7 @@ const Canvas: React.FC = () => {
   };
 
   const handleMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!canEdit) return;
 
     // Endpoint reassignment commit: snap the dragged end, detach from the old
     // shape and attach to the new one (or free canvas). Single commit, so undo
@@ -1008,8 +1020,6 @@ const Canvas: React.FC = () => {
       if (selectedElementIds && selectedElementIds[0]) {
         const arrow = elements.find(e => e.id === selectedElementIds[0]);
         if (arrow && arrow.type === 'arrow') {
-          const conn = connections.find(c => c.id === arrow.connectionId);
-          const point = getCoordinates(event);
         }
       }
     } else if (isDrawing && currentElement && tool !== 'selection') { //insert other types of new elements to elements array
@@ -1109,7 +1119,7 @@ const Canvas: React.FC = () => {
       isSelected: true,
       text: def.name,
       connectionIds: [],
-      version: new Date(),
+      version: Date.now(),
       versionNonce: Math.random(),
       isDeleted: false,
     };

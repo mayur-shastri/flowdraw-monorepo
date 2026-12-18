@@ -39,7 +39,7 @@ function rect(id: string, x: number, y: number, w = 100, h = 60): DrawElement {
     style: { ...FULL_STYLE },
     isSelected: false,
     connectionIds: [],
-    version: new Date(0),
+    version: 0,
     versionNonce: 0,
     isDeleted: false,
   } as DrawElement;
@@ -70,7 +70,7 @@ function arrow(
     direction: "right",
     waypoints: wps,
     connectionIds: [],
-    version: new Date(0),
+    version: 0,
     versionNonce: 0,
     isDeleted: false,
   } as DrawElement;
@@ -82,7 +82,7 @@ function conn(id: string, arrowId: string, start?: string, end?: string): Connec
     arrowElementId: arrowId,
     startElementId: start,
     endElementId: end,
-    version: new Date(0),
+    version: 0,
     isDeleted: false,
     versionNonce: 0,
   } as Connection;

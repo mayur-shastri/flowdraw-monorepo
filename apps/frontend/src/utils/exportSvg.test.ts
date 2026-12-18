@@ -14,7 +14,7 @@ function rect(id: string, x: number, y: number): DrawElement {
   return {
     id, type: "rectangle", x, y, width: 100, height: 60, angle: 0,
     style: { ...style }, isSelected: false, text: "Box",
-    connectionIds: ["c1"], version: new Date(0), versionNonce: 0, isDeleted: false,
+    connectionIds: ["c1"], version: 0, versionNonce: 0, isDeleted: false,
   } as DrawElement;
 }
 
@@ -22,7 +22,7 @@ function iconEl(id: string, x: number, y: number): DrawElement {
   return {
     id, type: "icon", icon: "docker", x, y, width: 104, height: 124, angle: 0,
     style: { ...style, strokeColor: "#2496ED" }, isSelected: false, text: "Docker",
-    connectionIds: ["c1"], version: new Date(0), versionNonce: 0, isDeleted: false,
+    connectionIds: ["c1"], version: 0, versionNonce: 0, isDeleted: false,
   } as DrawElement;
 }
 
@@ -33,7 +33,7 @@ function arrowEl(): DrawElement {
     startPoint: { x: 100, y: 30 }, endPoint: { x: 250, y: 62 },
     connectionId: "c1", startSide: "right", endSide: "left", direction: "right",
     routing: "orthogonal", lineStyle: "dashed", startArrow: true,
-    version: new Date(0), versionNonce: 0, isDeleted: false,
+    version: 0, versionNonce: 0, isDeleted: false,
   } as DrawElement;
 }
 
@@ -41,7 +41,7 @@ const conns: Connection[] = [
   {
     id: "c1", arrowElementId: "arr1", startElementId: "r1", endElementId: "i1",
     startAngle: 0, endAngle: 3.14159,
-    version: new Date(0), versionNonce: 0, isDeleted: false,
+    version: 0, versionNonce: 0, isDeleted: false,
   } as Connection,
 ];
 
@@ -85,7 +85,7 @@ describe("exportDiagramSvg", () => {
     const frame = {
       id: "f1", type: "frame", children: ["r1"], x: -10, y: -10, width: 200, height: 120, angle: 0,
       style: { ...style }, isSelected: false, text: "VPC",
-      connectionIds: [], version: new Date(0), versionNonce: 0, isDeleted: false,
+      connectionIds: [], version: 0, versionNonce: 0, isDeleted: false,
     } as DrawElement;
     const svg = exportDiagramSvg([rect("r1", 0, 0), frame], []);
     expect(svg).toContain("VPC");

@@ -7,7 +7,6 @@ import { frameDescendants } from "../utils/diagramOps";
 export function useTranslateElements() {
   const {
     setElements,
-    elements,
     selectedElementIds,
     selectionBox,
     setSelectionBox,

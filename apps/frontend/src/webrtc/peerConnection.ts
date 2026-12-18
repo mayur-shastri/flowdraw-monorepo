@@ -1,8 +1,15 @@
 import axios from "axios";
 
-export const createPeerConnection = async () => {
+import { getSupabase } from "../utils/supabaseClient";
 
-  const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/turn/get-credentials`);
+export const createPeerConnection = async (diagramId: string) => {
+  const { data: { session } } = await getSupabase().auth.getSession();
+  if (!session) throw new Error("Collaboration requires a session");
+
+  const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/turn/get-credentials`, {
+    params: { diagramId },
+    headers: { Authorization: "Bearer " + session.access_token },
+  });
 
   const config: RTCConfiguration = {
     iceServers: [

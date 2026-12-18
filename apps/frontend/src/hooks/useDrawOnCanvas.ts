@@ -69,6 +69,10 @@ export function useDrawOnCanvas(canvasRef: React.RefObject<HTMLCanvasElement>, i
         angle: 0,
         style: { ...defaultStyle },
         isSelected: true,
+        isDeleted: false,
+        connectionIds: [],
+        version: 0,
+        versionNonce: 0,
       };
 
       renderElement(ctx, pseudoSelectionElement, false);

@@ -1,15 +1,10 @@
 import express from 'express';
 import dotenv from 'dotenv';
 import diagramRouter from './routes/diagram.route';
-import cors from 'cors';
 
 dotenv.config();
 
-const app = express();
-
-app.use(cors({
-    origin: '*',
-}));
+export const app = express();
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -20,8 +15,10 @@ app.get('/', (req, res)=>{
 
 app.use('/diagram', diagramRouter);
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, ()=>{
-    console.log(`Listening on port ${PORT}`);
-});
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Listening on port ${PORT}`);
+    });
+}

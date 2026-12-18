@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { Connection, DrawElement, PeerState } from "../types";
 import { useCanvasContext } from "../contexts/CanvasContext/CanvasContext";
 import { mergeElements } from "../webrtc/mergeElements";
@@ -8,15 +8,18 @@ import { mergeConnections } from "../webrtc/mergeConnections";
 type PropType = {
     currentElement: DrawElement | null;
     isDrawing: boolean;
+    canEdit: boolean;
+    peerCanEditRef: MutableRefObject<Record<string, boolean>>;
+    channelVersion: number;
+    setPeerElements: React.Dispatch<React.SetStateAction<DrawElement[]>>;
+    setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
 }
 
-export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
+export const useWebRTC = ({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }: PropType) => {
 
     const {
         elements,
-        setElements,
         connections,
-        setConnections,
         dataChannelsRef,
         peerIdRef,
         lastMousePos,
@@ -36,7 +39,7 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
         const sendToAllPeers = (message: object) => {
             if (!dataChannelsRef.current) return;
             const messageStr = JSON.stringify(message);
-            for (const [peerId, channel] of Object.entries(dataChannelsRef.current)) {
+            for (const channel of Object.values(dataChannelsRef.current)) {
                 if (channel.readyState === 'open') {
                     channel.send(messageStr);
                 }
@@ -88,12 +91,8 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
         setMyState
     ]);
 
-    useEffect(()=>{
-        console.log(myState);
-    }, [myState]);
-
     useEffect(() => {
-        if (!elements || !connections) return;
+        if (!canEdit) return;
 
         const sendToAllPeers = (message: object) => {
             if (!dataChannelsRef.current) return;
@@ -121,7 +120,7 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
 
         // Apply some throttling/frame dropping here
         broadcastAppStateViaWebRTC();
-    }, [elements, connections, dataChannelsRef, peerIdRef]);
+    }, [elements, connections, dataChannelsRef, peerIdRef, canEdit, channelVersion]);
 
     useEffect(() => {
 
@@ -130,7 +129,9 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
             if (!dataChannelsRef.current) return;
             for (const [peerId, channel] of Object.entries(dataChannelsRef.current)) {
                 channel.onmessage = (event) => {
-                    const message = JSON.parse(event.data);
+                    let message;
+                    try { message = JSON.parse(event.data); } catch { return; }
+                    if (!message?.payload) return;
                     if (peerId === peerIdRef.current) return; //dont apply feedback broadcasts of your own state to yourself
                     switch (message.type) {
                         case "PEER_SYNC": {
@@ -152,15 +153,16 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
                             break;
                         }
                         case "STATE_SYNC": {
+                            if (peerCanEditRef.current[peerId] !== true || !Array.isArray(message.payload.elements) || !Array.isArray(message.payload.connections)) break;
                             const peerElements = message.payload.elements;
                             const peerConnections = message.payload.connections;
-                            setElements((prev: DrawElement[]): DrawElement[] => {
+                            setPeerElements((prev) => {
                                 const mergedElements = mergeElements(prev, peerElements, currentDiagramId);
-                                return mergedElements;
+                                return JSON.stringify(mergedElements) === JSON.stringify(prev) ? prev : mergedElements;
                             });
-                            setConnections((prev: Connection[]): Connection[] => {
+                            setPeerConnections((prev) => {
                                 const mergedConnections = mergeConnections(prev, peerConnections, currentDiagramId);
-                                return mergedConnections;
+                                return JSON.stringify(mergedConnections) === JSON.stringify(prev) ? prev : mergedConnections;
                             });
                         }
                     }
@@ -169,7 +171,7 @@ export const useWebRTC = ({ currentElement, isDrawing }: PropType) => {
         }
 
         applyIncomingStatesToMyState();
-    }, [currentDiagramId, dataChannelsRef, elements, setElements, setConnections, peerIdRef]);
+    }, [currentDiagramId, dataChannelsRef, setPeerElements, setPeerConnections, peerIdRef, peerCanEditRef, channelVersion]);
 
     return { peerStates, setMyState, peerIdRef };
 

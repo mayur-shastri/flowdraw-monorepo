@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowElement,
   CanvasPreviewProps, // If this type forces scale/panOffset required, you can adjust below or create a local props type.
-  Connection,
+
   DrawElement,
   FrameElement,
   FreedrawElement,

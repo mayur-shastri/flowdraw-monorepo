@@ -160,7 +160,7 @@ export function DialogTitle({ className, children }: DialogTitleProps) {
     if (titleRef.current && !titleRef.current.id) {
       titleRef.current.id = id;
     }
-    setTitleId(titleRef.current?.id || undefined);
+    setTitleId(id);
   }, [setTitleId]);
 
   return (

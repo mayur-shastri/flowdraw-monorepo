@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Socket } from 'socket.io-client';
 import { createPeerConnection } from '../webrtc/peerConnection';
 import { getSocket, disconnectSocket } from '../webrtc/socket';
@@ -13,6 +13,8 @@ export const useWebsocketSignaling = () => {
 
     const socketRef = useRef<Socket>();
     const peerConnectionsRef = useRef<Record<string, RTCPeerConnection>>({});
+    const peerCanEditRef = useRef<Record<string, boolean>>({});
+    const [channelVersion, setChannelVersion] = useState(0);
     const peerIdRef = useRef<string | null>(null);
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({});
     const peerColorRef = useRef<string>("");
@@ -25,7 +27,8 @@ export const useWebsocketSignaling = () => {
 
     useEffect(() => {
 
-        const run = async () => {
+        let active = true;
+        const run = () => {
             const socket = getSocket();
 
             if (!currentDiagramId || !socket) return;
@@ -47,9 +50,11 @@ export const useWebsocketSignaling = () => {
                 return session.access_token;
             }
 
-            const token = await getSupabaseToken();
-
-            socket.emit('join', { diagramId: currentDiagramId, token });
+            const join = async () => {
+                const token = await getSupabaseToken();
+                if (active && token && socket.connected) socket.emit("join", { diagramId: currentDiagramId, token });
+            };
+            socket.on("connect", () => { void join(); });
 
             socket.on('auth-error', () => {
                 toast.warning("Authorization failed");
@@ -72,7 +77,8 @@ export const useWebsocketSignaling = () => {
                 getOrCreateConnection(newPeerId);
             });
 
-            socket.on('signal', async ({ from, signalType, data }) => {
+            socket.on('signal', async ({ from, canEdit, signalType, data }) => {
+                peerCanEditRef.current[from] = canEdit === true;
                 const conn = await getOrCreateConnection(from);
 
                 if (signalType === 'offer') {
@@ -128,18 +134,22 @@ export const useWebsocketSignaling = () => {
                 peerConnectionsRef.current[peerId]?.close();
                 delete peerConnectionsRef.current[peerId];
                 delete dataChannelsRef.current[peerId];
+                delete peerCanEditRef.current[peerId];
                 delete iceCandidateQueuesRef.current[peerId]; // Clean up queue
             });
-
-        }
+            if (socket.connected) void join();
+        };
 
         run();
 
         return () => {
+            active = false;
+            socketRef.current?.removeAllListeners();
             disconnectSocket();
             Object.values(peerConnectionsRef.current).forEach(conn => conn.close());
             peerConnectionsRef.current = {};
             dataChannelsRef.current = {};
+            peerCanEditRef.current = {};
             iceCandidateQueuesRef.current = {}; // Clean up queue on unmount
         };
     }, [currentDiagramId]);
@@ -165,11 +175,13 @@ export const useWebsocketSignaling = () => {
     const getOrCreateConnection = async (remotePeerId: string): Promise<RTCPeerConnection> => {
         if (peerConnectionsRef.current[remotePeerId]) return peerConnectionsRef.current[remotePeerId];
 
-        const conn = await createPeerConnection();
+        if (!currentDiagramId) throw new Error("Diagram is required for collaboration");
+        const conn = await createPeerConnection(currentDiagramId);
 
         conn.ondatachannel = (event) => {
             const channel = event.channel;
             dataChannelsRef.current[remotePeerId] = channel;
+            channel.onopen = () => setChannelVersion((version) => version + 1);
         };
 
         conn.onicecandidate = (event) => {
@@ -202,6 +214,7 @@ export const useWebsocketSignaling = () => {
 
         const dataChannel = conn.createDataChannel("canvas-sync");
         dataChannelsRef.current[remotePeerId] = dataChannel;
+        dataChannel.onopen = () => setChannelVersion((version) => version + 1);
 
         const offer = await conn.createOffer();
         await conn.setLocalDescription(offer);
@@ -214,6 +227,6 @@ export const useWebsocketSignaling = () => {
         });
     };
 
-    return { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef };
+    return { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef, peerCanEditRef, channelVersion };
 
 };

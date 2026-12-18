@@ -17,6 +17,8 @@ interface EditorHeaderProps {
   diagramTitle: string | null;
   saveStatus: SaveStatus;
   saving: boolean;
+  canEdit: boolean;
+  canShare: boolean;
   onSave: () => void;
   onRename: (title: string) => void;
   onShare: () => void;
@@ -44,6 +46,8 @@ export function EditorHeader({
   diagramTitle,
   saveStatus,
   saving,
+  canEdit,
+  canShare,
   onSave,
   onRename,
   onShare,
@@ -121,6 +125,7 @@ export function EditorHeader({
           <button
             type="button"
             title="Rename diagram"
+            disabled={!canEdit}
             onClick={() => {
               setDraftTitle(diagramTitle ?? "");
               setEditingTitle(true);
@@ -156,6 +161,7 @@ export function EditorHeader({
         <button
           type="button"
           onClick={onShare}
+          disabled={!canShare}
           className="fd-focus inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-white"
           style={{ background: "var(--fd-accent)" }}
         >
@@ -185,7 +191,7 @@ export function EditorHeader({
                   setMenuOpen(false);
                   onSave();
                 }}
-                disabled={saving}
+                disabled={saving || !canEdit}
                 className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Save diagram

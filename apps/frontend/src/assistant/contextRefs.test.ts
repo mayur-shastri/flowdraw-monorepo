@@ -22,7 +22,7 @@ function node(id: string, extra: Partial<DrawElement> = {}): DrawElement {
     style,
     isSelected: false,
     connectionIds: [],
-    version: new Date(0),
+    version: 0,
     isDeleted: false,
     versionNonce: 1,
     ...extra,

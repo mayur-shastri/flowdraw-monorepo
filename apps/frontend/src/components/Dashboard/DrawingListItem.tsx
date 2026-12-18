@@ -2,7 +2,7 @@ import { Clock, MoreHorizontal, Star } from "lucide-react";
 import IconButton from "../Buttons/IconButton";
 
 // DrawingListItem
-const DrawingListItem = ({ drawing }) => (
+const DrawingListItem = ({ drawing }: { drawing: { thumbnail: string; title: string; isStarred: boolean; lastModified: string } }) => (
     <div className="group bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-300 border border-slate-200/60 p-4">
         <div className="flex items-center space-x-4">
             <div className="w-16 h-12 bg-gradient-to-br from-slate-100 to-slate-200 rounded-lg overflow-hidden flex-shrink-0">

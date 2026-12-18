@@ -11,21 +11,13 @@ import {
   Frame,
   Eraser,
   Type,
-  Wand2,
 } from 'lucide-react';
-import { useState } from 'react';
-import AIFlowModal from './AIFlowModal';
 
 interface ToolbarProps {
   activeTool: ElementType;
   setActiveTool: (tool: ElementType) => void;
   panActive: boolean;
   onTogglePan: () => void;
-  /** Controlled AI modal (lets the assistant panel open it). */
-  aiOpen?: boolean;
-  onAiOpenChange?: (open: boolean) => void;
-  // Optional: a callback to actually trigger AI generation on the parent
-  onGenerateWithAI?: (prompt: string) => void;
 }
 
 export default function Toolbar({
@@ -33,13 +25,7 @@ export default function Toolbar({
   setActiveTool,
   panActive,
   onTogglePan,
-  aiOpen: controlledAiOpen,
-  onAiOpenChange,
 }: ToolbarProps) {
-
-  const [internalAiOpen, setInternalAiOpen] = useState(false);
-  const aiOpen = controlledAiOpen ?? internalAiOpen;
-  const setAiOpen = onAiOpenChange ?? setInternalAiOpen;
 
   const tools: ToolOption[] = [
     { type: 'selection', icon: 'pointer', label: 'Select' },
@@ -71,8 +57,6 @@ export default function Toolbar({
       default: return <MousePointer size={17} />;
     }
   };
-
-  const handleOpenAI = () => setAiOpen(true);
 
   const buttonClass = (isActive: boolean) =>
     [
@@ -119,25 +103,8 @@ export default function Toolbar({
           </button>
         ))}
 
-        <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700"></div>
-
-        <button
-          className={buttonClass(false)}
-          type="button"
-          onClick={handleOpenAI}
-          title="Generate with AI"
-          aria-label="Open AI generation modal"
-        >
-          <Wand2 size={17} />
-        </button>
       </div>
 
-      {/* Modal lives alongside the toolbar so it can portal nicely */}
-      <AIFlowModal
-        open={aiOpen}
-        onOpenChange={setAiOpen}
-        setAiOpen={setAiOpen}
-      />
     </>
   );
 }

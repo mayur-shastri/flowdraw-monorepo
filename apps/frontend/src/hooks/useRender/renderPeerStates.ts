@@ -5,7 +5,7 @@ export const renderPeerStates = (peerstates: PeerState[],
     canvasRef: React.RefObject<HTMLCanvasElement>,
     panOffset: { x: number; y: number },
     scale: number,
-    selfPeerIdRef: React.RefObject<string | null>) => {
+    _selfPeerIdRef: React.RefObject<string | null>) => {
 
     peerstates.forEach((peerState: PeerState) => {
         // if (peerState.peerId === selfPeerIdRef.current) return;

@@ -38,7 +38,7 @@ function drawSmartArrowPreview(
     arrowElementId: arrow.id,
     startElementId: startEl?.id,
     endElementId: endEl?.id,
-    version: new Date(0),
+    version: 0,
     isDeleted: false,
     versionNonce: 0,
   } as Connection;
