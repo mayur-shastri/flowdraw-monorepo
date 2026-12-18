@@ -238,9 +238,10 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
         >
           <button
             role="menuitem"
+            disabled={!canShare}
             onClick={() => {
               closeMenu();
-              if (canShare) setShowInvite(true);
+              setShowInvite(true);
             }}
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
           >
@@ -250,11 +251,12 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
 
           <button
             role="menuitem"
+            disabled={!canEdit}
             onClick={() => {
               closeMenu();
               // Pre-fill the title field with the current diagram title
               setNewTitle(diagramTitle ?? "");           // <-- CHANGED: prefill
-              if (canEdit) setShowSave(true);
+              setShowSave(true);
             }}
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
           >
@@ -304,7 +306,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             role="menuitem"
             onClick={() => {
               closeMenu();
-              fileRef.current?.click();
+              if (canEdit) fileRef.current?.click();
             }}
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
           >

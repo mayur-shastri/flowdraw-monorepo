@@ -55,6 +55,7 @@ export const useWebsocketSignaling = () => {
                 if (active && token && socket.connected) socket.emit("join", { diagramId: currentDiagramId, token });
             };
             socket.on("connect", () => { void join(); });
+            socket.on("disconnect", closePeers);
 
             socket.on('auth-error', () => {
                 toast.warning("Authorization failed");
@@ -63,7 +64,6 @@ export const useWebsocketSignaling = () => {
             });
 
             socket.on('joined', async ({ peerId, peers, peerName, peerColor }) => {
-                console.log("Joined:", { peerId, peers, peerName, peerColor });
                 peerIdRef.current = peerId;
                 peerNameRef.current = peerName;
                 peerColorRef.current = peerColor;
@@ -73,9 +73,6 @@ export const useWebsocketSignaling = () => {
                 }
             });
 
-            socket.on('new-peer', async ({ peerId: newPeerId }) => {
-                getOrCreateConnection(newPeerId);
-            });
 
             socket.on('signal', async ({ from, canEdit, signalType, data }) => {
                 peerCanEditRef.current[from] = canEdit === true;
@@ -92,7 +89,6 @@ export const useWebsocketSignaling = () => {
 
                     socket.emit('signal', {
                         to: from,
-                        from: peerIdRef.current,
                         signalType: 'answer',
                         data: answer,
                     });
@@ -142,15 +138,20 @@ export const useWebsocketSignaling = () => {
 
         run();
 
-        return () => {
-            active = false;
-            socketRef.current?.removeAllListeners();
-            disconnectSocket();
+        function closePeers() {
             Object.values(peerConnectionsRef.current).forEach(conn => conn.close());
             peerConnectionsRef.current = {};
             dataChannelsRef.current = {};
             peerCanEditRef.current = {};
-            iceCandidateQueuesRef.current = {}; // Clean up queue on unmount
+            iceCandidateQueuesRef.current = {};
+            peerIdRef.current = null;
+        }
+
+        return () => {
+            active = false;
+            socketRef.current?.removeAllListeners();
+            disconnectSocket();
+            closePeers();
         };
     }, [currentDiagramId]);
 
@@ -188,7 +189,6 @@ export const useWebsocketSignaling = () => {
             if (event.candidate && socketRef.current) {
                 socketRef.current.emit('signal', {
                     to: remotePeerId,
-                    from: peerIdRef.current,
                     signalType: 'ice-candidate',
                     data: event.candidate,
                 });
@@ -221,7 +221,6 @@ export const useWebsocketSignaling = () => {
 
         socketRef.current?.emit('signal', {
             to: remotePeerId,
-            from: peerIdRef.current,
             signalType: 'offer',
             data: offer,
         });

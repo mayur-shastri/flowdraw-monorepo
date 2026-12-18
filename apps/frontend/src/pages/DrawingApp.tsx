@@ -333,7 +333,7 @@ function DrawingApp() {
         } else {
             setSaveStatus("error");
         }
-    }, [saveDiagram, diagramTitle]);
+    }, [saveDiagram, diagramTitle, canEdit]);
 
     const handleRailSelect = useCallback((panel: SidePanelId | null) => {
         if (panel === "components") {
@@ -566,20 +566,23 @@ function DrawingApp() {
     }, [isPanning]);
 
     useEffect(() => {
+        const controller = new AbortController();
         const getDiagramFromDatabase = async () => {
             try {
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
                 if (sessionError || !session) {
-                    toast.error(sessionError?.message || 'User not authenticated');
+                    if (!controller.signal.aborted) navigate('/dashboard');
                     return;
                 }
                 if (!currentDiagramId) {
                     toast.error('No diagram selected');
                     return;
                 }
-                const accessToken = session.access_token;
-                axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
-                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${currentDiagramId}`);
+                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${currentDiagramId}`, {
+                    signal: controller.signal,
+                    headers: { Authorization: "Bearer " + session.access_token },
+                });
+                if (controller.signal.aborted) return;
 
                 // Old rows may carry NULL columns and legacy element shapes;
                 // anything unexpected falls through to the local-copy path.
@@ -591,30 +594,38 @@ function DrawingApp() {
                 const connections = Array.isArray(data.connections) ? data.connections : [];
 
                 setElements((prev: DrawElement[]): DrawElement[] => {
-                    const mergedElements = mergeElements(prev, elements, currentDiagramId);
+                    const mergedElements = mergeElements(data.accessLevel === "VIEW" ? [] : prev, elements, currentDiagramId);
                     return mergedElements;
                 });
 
                 setConnections((prev: Connection[]): Connection[] => {
-                    const mergedConnections = mergeConnections(prev, connections, currentDiagramId);
+                    const mergedConnections = mergeConnections(data.accessLevel === "VIEW" ? [] : prev, connections, currentDiagramId);
                     return mergedConnections;
                 });
 
                 setAccessLevel(data.accessLevel);
                 setDiagramTitle(typeof data.title === "string" ? data.title : null);
-            } catch {
-                // Never trap the editor on the loading screen: fall back to
-                // whatever is cached locally (possibly empty) and let the
-                // user keep working.
-                toast.error('Could not load the diagram from the server. Showing the local copy.');
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+                if (status === 401 || status === 403 || status === 404) {
+                    toast.error("You do not have access to this diagram");
+                    navigate("/dashboard");
+                    return;
+                }
+                toast.error("Could not load the diagram from the server. Showing the local copy.");
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
-        }
+        };
 
         setAccessLevel(null);
-        getDiagramFromDatabase();
-    }, [currentDiagramId]);
+        setLoading(true);
+        setElements(initializeElements());
+        setConnections(initializeConnections());
+        void getDiagramFromDatabase();
+        return () => controller.abort();
+    }, [currentDiagramId, navigate]);
 
     useEffect(() => {
         const trackCursor = (e: MouseEvent) => {
