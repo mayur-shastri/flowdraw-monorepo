@@ -1,5 +1,26 @@
 import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import prisma from "../utils/prismaClient";
+import { CustomError } from "../utils/CustomError";
+import type { Prisma } from "../../generated/prisma";
+
+export type DiagramAccess = "OWNER" | "EDIT" | "VIEW";
+
+async function findAccessibleDiagram(userId: string, diagramId: string) {
+    const result = await prisma.diagram.findFirst({
+        where: {
+            id: diagramId,
+            OR: [{ userId }, { collaborators: { some: { userId } } }],
+        },
+        include: {
+            collaborators: { where: { userId }, select: { accessLevel: true } },
+        },
+    });
+    if (!result) throw new CustomError("Diagram not found", 404);
+
+    const { collaborators, ...diagram } = result;
+    const accessLevel: DiagramAccess = diagram.userId === userId ? "OWNER" : collaborators[0].accessLevel;
+    return { ...diagram, accessLevel };
+}
 
 class DiagramService {
 
@@ -24,38 +45,8 @@ class DiagramService {
     };
 
     static getDiagram = async (userSupabaseId: string, diagramId: string) => {
-        if (!userSupabaseId || !diagramId) {
-            throw new Error("User ID and Diagram ID are required");
-        }
-
         const user = await getUserFromSupabaseId(userSupabaseId);
-
-        const diagram = await prisma.diagram.findUnique({
-            where: {
-                id: diagramId,
-                userId: user.id
-            }
-        });
-
-        if (diagram && diagram.userId === user.id) return diagram;
-
-        const collaborationDiagram = await prisma.diagram.findUnique({
-            where: {
-                id: diagramId,
-                collaborators: {
-                    some: {
-                        userId: user.id
-                    }
-                }
-            }
-        });
-
-        if (!collaborationDiagram) {
-            throw new Error("You do not have access to this diagram");
-        }
-
-        return collaborationDiagram;
-
+        return findAccessibleDiagram(user.id, diagramId);
     };
 
     static getUserDiagrams = async (userSupabaseId: string) => {
@@ -111,49 +102,24 @@ class DiagramService {
     static updateDiagram = async (
         userSupabaseId: string,
         diagramId: string,
-        updatedElements: Array<any>,
-        updatedConnections: Array<any>,
-        updatedTitle: string
+        elements: Prisma.InputJsonArray,
+        connections: Prisma.InputJsonArray,
+        title: string,
     ) => {
         const user = await getUserFromSupabaseId(userSupabaseId);
-        const diagram = await prisma.diagram.findUnique({
+        const [diagram] = await prisma.diagram.updateManyAndReturn({
             where: {
                 id: diagramId,
-                userId: user.id,
-            }
-        });
-
-        if (!diagram) {
-            const collabDiagram = await prisma.diagram.findUnique({
-                where: {
-                    id: diagramId,
-                    collaborators: {
-                        some: {
-                            userId: user.id
-                        }
-                    }
-                }
-            });
-            if (collabDiagram) {
-                // If the diagram is found in collaborations, return it
-                return collabDiagram;
-            }
-            throw new Error("Diagram not found");
-        }
-
-        const updatedDiagram = await prisma.diagram.update({
-            where: {
-                id: diagramId,
-                userId: user.id
+                OR: [
+                    { userId: user.id },
+                    { collaborators: { some: { userId: user.id, accessLevel: "EDIT" } } },
+                ],
             },
-            data: {
-                elements: updatedElements || [],
-                connections: updatedConnections || [],
-                title: updatedTitle || diagram.title
-            }
+            data: { elements, connections, title },
         });
-
-        return updatedDiagram;
+        if (diagram) return diagram;
+        await findAccessibleDiagram(user.id, diagramId);
+        throw new CustomError("You do not have permission to save this diagram", 403);
     };
 
 };

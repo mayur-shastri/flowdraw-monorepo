@@ -3,13 +3,28 @@ import { AuthenticatedRequest } from "../types";
 import { Response } from "express";
 import CollabInviteService from "../services/collabInvite.service";
 
-class CollabInviteController{
+import { z } from "zod";
+
+const invitationInput = z.object({
+    diagramId: z.string().min(1),
+    email: z.string().trim().email(),
+    access: z.enum(["VIEW", "EDIT"]),
+});
+const responseInput = z.object({ invitationId: z.string().min(1), accept: z.boolean() });
+
+class CollabInviteController {
 
     static createInvite = expressAsyncHandler(async (req : AuthenticatedRequest, res : Response)=>{
         const inviter = req.user;
-        const {diagramId, email, access} = req.body;
-        if(!CollabInviteService.checkIfRequestedByOwner(inviter.id, diagramId)){
-            throw new Error("You are not authorized to invite");
+        const parsed = invitationInput.safeParse(req.body);
+        if (!parsed.success) {
+            res.status(400).json({ message: "Invalid invitation" });
+            return;
+        }
+        const { diagramId, email, access } = parsed.data;
+        if (!(await CollabInviteService.checkIfRequestedByOwner(inviter.id, diagramId))) {
+            res.status(403).json({ message: "You are not authorized to invite" });
+            return;
         }
         const invitation = await CollabInviteService.createInvite(inviter.id, diagramId, email, access);
         if(!invitation){
@@ -58,12 +73,17 @@ class CollabInviteController{
 
     static updateInvitationStatus = expressAsyncHandler(async (req : AuthenticatedRequest, res : Response)=>{
         const user = req.user;
-        const { invitationId, accept } = req.body;
+        const parsed = responseInput.safeParse(req.body);
         if(!user){
             res.status(401).json({message: "You are not logged in"});
             return;
         }
-        const updatedInvitation = CollabInviteService.updateInvitationStatus(user.id, invitationId, accept);
+        if (!parsed.success) {
+            res.status(400).json({ message: "Invalid invitation response" });
+            return;
+        }
+        const { invitationId, accept } = parsed.data;
+        const updatedInvitation = await CollabInviteService.updateInvitationStatus(user.id, invitationId, accept);
         if(!updatedInvitation){
             res.status(400).json({message: "Failed to accept the invitation"});
             return;

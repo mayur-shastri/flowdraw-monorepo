@@ -1,30 +1,12 @@
 import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
-import prisma from "../utils/prismaClient"
+import prisma from "../utils/prismaClient";
+import DiagramService from "./diagram.service";
+import { CustomError } from "../utils/CustomError";
 
 class CollabInviteService {
     static checkIfRequestedByOwner = async (inviterSupabaseId: string, diagramId: string) => {
-        if (!diagramId || !inviterSupabaseId) {
-            throw new Error("Diagram ID or Inviter ID is invalid");
-        }
-
-        const diagram = await prisma.diagram.findUnique({
-            where: {
-                id: diagramId
-            }
-        });
-
-        const user = await getUserFromSupabaseId(inviterSupabaseId);
-
-        if (!diagram) {
-            throw new Error("Diagram not found");
-        }
-
-        if (user.id !== diagram.userId) {
-            return false;
-        }
-
-        return true;
-
+        const diagram = await DiagramService.getDiagram(inviterSupabaseId, diagramId);
+        return diagram.accessLevel === "OWNER";
     };
 
     static createInvite = async (
@@ -47,7 +29,7 @@ class CollabInviteService {
         });
 
         if (!invitee) {
-            throw new Error("User not found");
+            throw new CustomError("User not found", 404);
         }
 
         const inviter = await getUserFromSupabaseId(inviterId);
@@ -67,7 +49,7 @@ class CollabInviteService {
             existingInviteDate &&
             new Date(existingInviteDate).getTime() + sevenDays > Date.now() &&
             existingInvite.status === "PENDING") {
-            throw new Error("An invite has already been sent");
+            throw new CustomError("An invite has already been sent", 409);
         }
 
         const now = new Date();
@@ -266,56 +248,34 @@ class CollabInviteService {
     };
 
     static updateInvitationStatus = async (userSupabaseId: string, invitationId: string, accept: boolean) => {
-        if (!userSupabaseId || !invitationId) {
-            throw new Error("Invalid User ID or Invitation ID");
-        }
-
-        const user = await prisma.user.findUnique({
-            where: {
-                supabaseId: userSupabaseId
-            }
-        });
-
-        if (!user) {
-            throw new Error("User not found");
-        }
-
-        const invitation = await prisma.collabInvitation.findUnique({
-            where: {
-                id: invitationId
-            }
-        });
-
-        if (!invitation) {
-            throw new Error("Invitation not found");
-        }
-
-        if (invitation.userId !== user.id) {
-            throw new Error("You are not authorized to accept this invitation");
-        }
-
-        const updatedInvitation = await prisma.collabInvitation.update({
-            where: {
-                id: invitationId
-            },
-            data: {
-                status: accept ? "ACCEPTED" : "REJECTED",
-            }
-        });
-
-
-        if (accept) {
-            await prisma.collaboration.create({
-                data: {
-                    userId: user.id,
-                    diagramId: invitation.diagramId,
-                    accessLevel: invitation.accessLevel
-                }
+        const user = await getUserFromSupabaseId(userSupabaseId);
+        return prisma.$transaction(async (transaction) => {
+            const invitation = await transaction.collabInvitation.findFirst({
+                where: { id: invitationId, userId: user.id },
             });
+            if (!invitation) throw new CustomError("Invitation not found", 404);
 
-        }
+            const status = accept ? "ACCEPTED" : "REJECTED";
+            const { count } = await transaction.collabInvitation.updateMany({
+                where: { id: invitationId, userId: user.id, status: "PENDING" },
+                data: { status },
+            });
+            if (!count) {
+                const current = await transaction.collabInvitation.findUnique({ where: { id: invitationId } });
+                if (current?.status === status) return current;
+                throw new CustomError("Invitation has already been answered", 409);
+            }
 
-        return updatedInvitation;
+            if (accept) {
+                const membership = { diagramId: invitation.diagramId, userId: user.id };
+                await transaction.collaboration.upsert({
+                    where: { userId_diagramId: membership },
+                    create: { ...membership, accessLevel: invitation.accessLevel },
+                    update: invitation.accessLevel === "EDIT" ? { accessLevel: "EDIT" } : {},
+                });
+            }
+            return { ...invitation, status };
+        });
     };
 
 }

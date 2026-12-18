@@ -1,4 +1,5 @@
 import prisma from "./prismaClient";
+import { CustomError } from "./CustomError";
 
 export const getUserFromSupabaseId = async (supabaseId: string) => {
     if (!supabaseId) {
@@ -12,7 +13,7 @@ export const getUserFromSupabaseId = async (supabaseId: string) => {
     });
 
     if (!user) {
-        throw new Error("User not found");
+        throw new CustomError("User not found", 404);
     }
 
     return user;
