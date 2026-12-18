@@ -33,7 +33,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @flowdraw/backend test
+      # The backend has no test suite yet (same as the original); the build
+      # (including `prisma generate`) is the gate until tests are added.
+      - run: pnpm --filter @flowdraw/backend build
       - run: pnpm --filter @flowdraw/core build
 
   build-and-deploy:

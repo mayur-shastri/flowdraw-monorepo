@@ -18,7 +18,7 @@ class DiagramController {
 
     static getDiagram = expressAsyncHandler(async (req : AuthenticatedRequest, res: Response)=>{
         const user = req.user;
-        const { id } = req.params;
+        const { id } = req.params as { id: string };
         const diagram = await DiagramService.getDiagram(user.id, id);
         if(!diagram){
             res.status(404).json({ error: "Diagram not found" });
@@ -49,7 +49,7 @@ class DiagramController {
 
     static updateDiagram = expressAsyncHandler(async (req: AuthenticatedRequest, res: Response)=>{
         const user = req.user;
-        const {id} = req.params;
+        const {id} = req.params as { id: string };
         const {updatedElements, updatedConnections, updatedTitle} = req.body as UpdateDiagramBody;
         const updatedDiagram = await DiagramService.updateDiagram(user.id, id, updatedElements, updatedConnections, updatedTitle);
         if(!updatedDiagram){

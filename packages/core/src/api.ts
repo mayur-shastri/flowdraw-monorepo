@@ -40,7 +40,8 @@ export interface HealthResponse {
 }
 
 export interface McpGenerateBody {
-  prompt: string;
+  /** Matches what clients POST today (`{ userPrompt }`). */
+  userPrompt: string;
   /** Optional canvas context (entity ids + labels, never raw objects). */
   context?: Array<{ entityId: string; label: string }>;
 }
