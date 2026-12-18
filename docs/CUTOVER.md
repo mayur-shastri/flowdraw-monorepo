@@ -1,52 +1,6 @@
-# Production cutover (AUTHORIZATION REQUIRED)
+# Production cutover ? Phase 2D
 
-Do not perform any step below until explicitly authorized. The current
-production deployment (three original repos) is live and must not be
-disturbed beforehand.
-
-## Preconditions
-
-- [ ] New GitHub repository created; this monorepo pushed to its `main`.
-- [ ] Secrets + variables created per `docs/SECRETS.md` (copy values).
-- [ ] Each GHCR package flipped to public after its first CI push.
-- [ ] `deploy/.env` prepared on the VPS (from `deploy/.env.example`).
-- [ ] Maintenance window announced (2 × short read-only blips expected).
-
-## Procedure
-
-1. Push to `main`. Confirm all three workflows succeed and the new GHCR
-   images exist (`:main` + `:<sha>` for frontend, backend, mcp).
-2. On the VPS (as the deploy user, NOT root):
-   ```bash
-   git clone <new-repo-url> /opt/flowdraw-monorepo
-   cd /opt/flowdraw-monorepo
-   cp /path/to/prepared/.env deploy/.env && chmod 600 deploy/.env
-   export GH_OWNER=<new-owner> TAG=main
-   docker compose -f deploy/compose.yml -f deploy/compose.ghcr.yml pull
-   docker compose -f deploy/compose.yml -f deploy/compose.ghcr.yml up -d
-   ```
-   The stack starts on fresh named volumes; the live Postgres data in the
-   old `flowdraw_pgdata` volume is untouched.
-3. Migrate data: stop writes briefly (edge 503 page or firewall), then
-   ```bash
-   # from the OLD stack dir (/opt/flowdraw):
-   docker compose exec -T db pg_dump -U flowdraw flowdraw > /tmp/flowdraw.sql
-   # into the NEW stack:
-   cat /tmp/flowdraw.sql | docker compose -f deploy/compose.yml exec -T db \
-     psql -U flowdraw flowdraw
-   ```
-   Prisma `migrate deploy` runs automatically at api boot (idempotent).
-4. Repoint the edge proxy: in `deploy/edge/edge.Caddyfile`, the
-   `flowdraw.mayurshastri.xyz` block already routes to `flowdraw-web-1`
-   by container name — move `deploy/edge/edge.compose.yml` + Caddyfile to
-   the new compose dir, attach the shared `filevault_app` network, and
-   restart the edge. Verify `https://flowdraw.mayurshastri.xyz/` +
-   register → login → upload roundtrip.
-5. End-to-end proof: push a visible footer change through one app repo
-   path and confirm it reaches the live URL via CI (mirrors the old
-   milestone from the runbook).
-
-## Post-cutover
-
-- Keep the old `/opt/flowdraw` stack stopped (not deleted) for one week.
-- Delete it only after the rollback window closes (see ROLLBACK.md).
+1. Confirm the GitHub remote, deployment host, Compose project label, service names, database and Redis endpoints, named volumes, edge networks, loopback binding, Supabase project and callback allowlist, and current image digests. Collect the old Compose files and exact image IDs. Identify legacy workflows and any hosted frontend consumer. Inventory and approvals happen in Phase 2D.
+2. Rehearse using a distinct Compose project, web port, and volumes. With only the disposable database running, restore the backup and validate representative diagrams and the migration ledger. Compare candidate and rollback image compatibility against the resulting schema. Run required forward-compatible migrations explicitly after restore and before the new app starts. Rehearse recovery with a new save written after promotion. Confirm OAuth, read/write roles, old diagram open, import/export, two-browser editing, health and the retired generator response. Verify edge routing in isolation.
+3. Obtain explicit cutover approval. Freeze competing legacy deploy jobs and verify the pinned release and rollback artifacts remain pullable. Take and verify a fresh backup. Reuse the inventoried project, volumes, and network bindings. Keep the existing Postgres, Redis, domain, TLS, Supabase project, and reverse proxy in place. The promotion workflow checks a pre-staged release commit, verifies digest inputs, records running image IDs, and replaces the application services with `--no-deps --no-build`. It expects an existing `web`, `api`, `db`, and `redis` service. If inventories differ, adapt and rehearse the release definition before approving the action.
+4. Check routed readiness, application digests, authentication, save and reload, collaboration, and unrelated sites. Use the rehearsed [rollback procedure](ROLLBACK.md) if a release fails. Keep legacy sources, volumes, and rollback images.

@@ -1,35 +1,5 @@
-# GitHub secrets & variables inventory (new monorepo repository)
+# Release configuration
 
-Create these under Settings → Secrets and variables → Actions. Values
-marked "copy" already exist on the current production setup — copy the
-values, do not regenerate (regenerating invalidates the live deployment
-before cutover).
+Provide the Vite Supabase project URL and publishable key as GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Set `BACKEND_URL` as a repository variable when the default public origin is unsuitable. PR builds use dummy public values. Keep database, Supabase server, and TURN credentials on the server in the existing protected env file.
 
-## Secrets (Actions → Secrets)
-
-| Name | Scope | Source |
-|---|---|---|
-| `VPS_HOST` | all deploy jobs | copy: current VPS IP |
-| `VPS_USER` | all deploy jobs | copy: current deploy user |
-| `VPS_SSH_KEY` | all deploy jobs | copy: dedicated CI private key (public half already on the VPS) |
-| `VPS_COMPOSE_DIR` | all deploy jobs | NEW: server checkout path of this repo, e.g. `/opt/flowdraw-monorepo` |
-| `VITE_SUPABASE_URL` | frontend | copy: current frontend secret |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | frontend | copy: current frontend secret |
-
-`GITHUB_TOKEN` (automatic) handles GHCR login — no manual token needed.
-
-## Variables (Actions → Variables)
-
-| Name | Default | Notes |
-|---|---|---|
-| `BACKEND_URL` | `https://flowdraw.mayurshastri.xyz` | Baked as `VITE_BACKEND_URL` |
-| `SITE_URL` | `https://flowdraw.mayurshastri.xyz` | Frontend smoke-check target |
-| `VITE_MCP_BACKEND_URL` | (empty) | Set to `https://<domain>/mcp` to enable AI generation via the same-origin MCP proxy |
-
-## GHCR package visibility
-
-After the first CI push, each new package (`flowdraw-frontend`,
-`flowdraw-backend`, `flowdraw-mcp`) under the new owner starts
-**private**: Profile → Packages → each package → Package settings →
-Change visibility → Public. Otherwise VPS pulls fail with
-`error from registry: unauthorized`.
+The manual production workflow is gated by the repository variable `FLOWDRAW_PRODUCTION_DEPLOY_ENABLED` and the production environment. Keep it disabled during Phase 2A. Configure required reviewers where available before cutover. Set `FLOWDRAW_RELEASE_DIR`, `FLOWDRAW_COMPOSE_PROJECT`, `FLOWDRAW_ENV_FILE`, `FLOWDRAW_SMOKE_ORIGIN` and `FLOWDRAW_SMOKE_HOST` on the production environment. Confirm the project and env path match the inventory. Store `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` and `VPS_HOST_FINGERPRINT` as production environment secrets. The server needs read access to the selected GHCR packages. Publishing an image does not grant a deployment permission.

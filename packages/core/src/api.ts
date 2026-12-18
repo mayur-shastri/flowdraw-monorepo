@@ -2,9 +2,12 @@ import type { DiagramConnectionWire, DiagramElementWire } from "./diagram.js";
 
 /** API envelopes shared by frontend callers and backend/MCP handlers. */
 
+export type DiagramAccess = "OWNER" | "EDIT" | "VIEW";
+
 export interface GetDiagramResponse {
   id: string;
   title: string;
+  accessLevel: DiagramAccess;
   elements: DiagramElementWire[];
   connections: DiagramConnectionWire[];
 }

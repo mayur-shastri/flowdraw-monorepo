@@ -1,0 +1,14 @@
+# FlowDraw engineering roadmap
+
+| Phase | Objective | Status and dependencies |
+| --- | --- | --- |
+| 1 | Audit the monorepo and the legacy applications | Complete and accepted |
+| 2A | Stabilize authorization, packaging, CI, and release preparation | Implemented locally. Verification and release blockers are recorded in [HANDOFF.md](HANDOFF.md) |
+| 2B | Consolidate the shared diagram domain and compatible serialization | Planned after 2A. See [Phase 2 designs](docs/PHASE-2-DESIGNS.md) |
+| 2C | Replace WebRTC editing with authoritative Socket.IO and Redis state | Planned after the relevant 2B operations are available |
+| 2D | Verify the approved production target and migrate by digest | Requires a release decision, completed rehearsal, and explicit approval. The selected release determines whether it includes 2C |
+| 3 | Deliver the embedded harness, reusable MCP tools, and replaceable baseline memory | Depends on shared domain and mutation interfaces. Production agent commits depend on 2C |
+| 4 | Build standalone evaluation infrastructure | Depends on harness, tool, and memory contracts. Can develop alongside Phase 3 once those contracts stabilize |
+| 5 | Deliver collaborative chat and `@Flow` integration | Depends on collaboration and the agent harness |
+| 6 | Improve memory through controlled experiments | Depends on baseline measurements. Hold reasoning-loop changes until memory experiments are well characterized |
+| 7 | Refine the interface, icons, and light and dark modes | Design audit and approval precede redesign. Verify representative diagrams and existing editing workflows |

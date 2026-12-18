@@ -1,6 +1,8 @@
 import { FreedrawElement } from "../../types";
 
-export const renderFreedraw = (ctx: CanvasRenderingContext2D, element: FreedrawElement) => {
+type StrokeContext = Pick<CanvasRenderingContext2D, "beginPath" | "moveTo" | "lineTo" | "stroke">;
+
+export const renderFreedraw = (ctx: StrokeContext, element: FreedrawElement) => {
     const { points } = element;
 
     if (!Array.isArray(points) || points.length < 2) return;

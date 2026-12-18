@@ -1,38 +1,7 @@
 # Rollback
 
-The cutover is designed so rollback is a single repoint with zero data
-loss: the old stack, its volumes, and its database are never modified.
+Rehearse rollback with a restored backup and a write performed after candidate deployment. Record previous registry digests, exact running image IDs, Compose configuration and service presence. Promotion adds local rollback tags and a receipt under the protected runtime configuration directory. Keep a copy of the prior configuration and independent image references before release.
 
-## Fast rollback (new stack misbehaves, old stack intact)
+If candidate images fail, use the recorded project, env file, and prior release configuration. Recreate only the affected application services from the previous image digests or verified local rollback tags, using `--no-deps --no-build`. If MCP was absent previously, stop only the introduced MCP service. Keep the live database and volumes attached. Recheck authentication, existing and newly saved diagrams, collaboration and the edge routes.
 
-1. Restart the old stack (it was stopped, not deleted):
-   ```bash
-   cd /opt/flowdraw && docker compose up -d
-   ```
-2. Repoint the edge proxy back: the `flowdraw.mayurshastri.xyz` block
-   routes by container name, so restart the edge attached to the old
-   compose network (or restore the previous edge files from git).
-3. Verify the live URL, then stop the new stack:
-   ```bash
-   cd /opt/flowdraw-monorepo
-   docker compose -f deploy/compose.yml down
-   ```
-
-Data written to the new Postgres between cutover and rollback lives in
-the new `pgdata` volume. If any user data landed there, dump it and
-replay into the old DB before restarting the old stack (same
-`pg_dump | psql` pattern as CUTOVER.md, in reverse).
-
-## Full revert (cutover was a mistake)
-
-- `git revert` the offending commit(s) on the new repo `main`; CI
-  redeploys the reverted images to the new stack, or fast-roll back
-  above and fix forward.
-- GHCR images are immutable per SHA: pin `TAG=<known-good-sha>` in the
-  deploy command to run any previously verified image.
-
-## What is never at risk
-
-- Production database rows (old volume untouched; dumps are read-only).
-- DNS, TLS certificates (edge/Caddy volumes persist).
-- Supabase project, keys, and auth configuration (external to both stacks).
+Use image-only rollback only after proving the previous application versions can read and write the current schema. An incompatible migration requires a separately rehearsed recovery and reconciliation procedure before approval. Restoring an older backup alone would omit writes made after the backup. Retain all volumes and rollback images.

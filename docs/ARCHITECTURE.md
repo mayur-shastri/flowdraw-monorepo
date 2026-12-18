@@ -1,45 +1,13 @@
-# Architecture (monorepo)
+# FlowDraw architecture
 
-```
-browser ──https──▶ edge (Caddy, :80/:443, TLS)
-                      │ Host: flowdraw.mayurshastri.xyz
-                      ▼
-              web (Caddy, 127.0.0.1:8082→:80)
-              ├── /srv static SPA (Vite build, VITE_* baked by CI)
-              ├── /diagrams/* /invitations/* /users/* /turn/* ─▶ api:5000
-              ├── /socket.io/* ─────────────────────────────────▶ api:5000
-              └── /mcp/* (strip /mcp) ──────────────────────────▶ mcp:5001
-api (node, :5000): Express + Socket.IO + Prisma ─▶ db (postgres:16)
-                                              ──▶ redis (pub/sub, optional)
-mcp (node, :5001): Gemini diagram-generation proxy (stateless)
-```
+## Current implementation
 
-## Requests and data
+The frontend is a React and Vite SPA served by application Caddy. Shared edge Caddy terminates TLS. The app Caddy proxies diagram, invitation, user, TURN, Socket.IO, and legacy MCP routes. Express uses Supabase bearer tokens and Postgres stores users, permissions, invitations, and opaque diagram snapshots. Owners and editors explicitly save snapshots. Readers can participate in presence and receive diagram edits.
 
-- Auth: Supabase (client `sb_publishable_`, server `sb_secret_`). The API
-  verifies the Bearer token per request; collab identity rides Socket.IO.
-- Diagrams persist as opaque `elements`/`connections` JSON in Postgres
-  (Prisma). The backend never interprets them — see `packages/core` for
-  the wire contract both sides honor.
-- Realtime: Socket.IO rooms per diagram; Redis adapter optional
-  (single-instance works without it).
-- Files: uploads roundtrip byte-identical through the API (see original
-  e2e milestone); object storage is referenced by diagrams, not hosted.
+Socket.IO authenticates diagram membership and brokers WebRTC signaling. Redis is required for signaling room metadata. Browsers exchange diagram and cursor updates over WebRTC. The backend enforces stored access grants on reads and durable saves. Browser snapshots and peer updates can still conflict until the server-authoritative migration.
 
-## Workspace dependency graph
+`@flowdraw/core` contains shared wire contracts and environment key definitions. The frontend has the richer canvas model and legacy normalization. The retired Gemini application still builds and serves a health response. Its generation route responds with HTTP 410, and it carries no inference credentials or active provider connection.
 
-```
-@flowdraw/frontend   (no workspace deps; aligns with core in a follow-up)
-@flowdraw/backend    ──type-only──▶ @flowdraw/core
-@flowdraw/mcp-server ──type-only──▶ @flowdraw/core
-```
+## Planned architecture
 
-Type-only imports are erased at emit: shared types with zero runtime
-coupling. `packages/core` also ships `missingEnvKeys()` for entrypoint
-and CI validation (see `deploy/.env.example` parity).
-
-## Change detection
-
-Each app workflow triggers on its own paths plus `packages/core/**`;
-a core change rebuilds and redeploys all three. PRs run tests only;
-`main` pushes build, push GHCR, and SSH-deploy per app.
+Phase 2B consolidates diagram types, validation, and operations. Phase 2C moves authoritative live state and revisions into Redis and replaces the WebRTC mesh with Socket.IO mutation acknowledgments. Postgres remains the explicit Save destination. IndexedDB will preserve local recovery copies. See [Phase 2 designs](PHASE-2-DESIGNS.md).

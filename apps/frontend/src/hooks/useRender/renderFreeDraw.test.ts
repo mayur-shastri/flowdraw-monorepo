@@ -7,7 +7,7 @@ it("skips a cached freehand stroke saved before point lists were normalized", ()
   if (stroke?.type !== "freedraw") throw new Error("Expected a freehand element");
 
   const beginPath = vi.fn();
-  const canvas = { beginPath } as CanvasRenderingContext2D;
+  const canvas = { beginPath, moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn() };
   renderFreedraw(canvas, stroke);
   expect(beginPath).not.toHaveBeenCalled();
 });

@@ -1,39 +1,25 @@
-# Environment variables
+# Environment setup
 
-Three different planes consume env vars. Mixing them up is the most common
-misconfiguration — this file is the single reference.
+## Frontend build
 
-## 1. Build-time (baked into the frontend bundle by CI)
+Provide `VITE_BACKEND_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` to Vite. The application embeds these public values into the static bundle. Use the same-origin production URL when deploying through Caddy. Configure Supabase OAuth redirects for each intended origin and `/auth/callback`.
 
-Set as **GitHub Actions secrets**, passed as Docker build args. The static
-bundle cannot read server env at runtime, so these NEVER come from
-`deploy/.env`.
+## Backend and Compose
 
-| Key | Required | Notes |
-|---|---|---|
-| `VITE_BACKEND_URL` | yes | Same-origin in prod (Caddy proxies `/diagrams`, `/socket.io`, …). CI default: `https://flowdraw.mayurshastri.xyz` |
-| `VITE_SUPABASE_URL` | yes | Supabase project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | yes | `sb_publishable_…` client key |
-| `VITE_MCP_BACKEND_URL` | no | Same-origin MCP proxy: `https://<domain>/mcp`. Empty disables AI generation |
+Use the app templates for separate local development. Compose takes an explicit env file based on `deploy/.env.example`. The backend requires Postgres, Redis, Supabase URL and secret key, and the browser origin in `CORS_ORIGINS`. TURN is optional. When enabled, only a logged-in diagram member can request time-limited credentials. Keep database and Supabase secrets server-side.
 
-Local dev: copy `apps/frontend/.env.example` to `apps/frontend/.env`.
+For a new disposable Compose environment:
 
-## 2. Server runtime (VPS `deploy/.env`, mode 600)
+```sh
+docker compose --env-file deploy/.env -f deploy/compose.yml build
+docker compose --env-file deploy/.env -f deploy/compose.yml up -d db redis
+docker compose --env-file deploy/.env -f deploy/compose.yml run --rm --no-deps api \
+  node node_modules/prisma/build/index.js migrate deploy
+docker compose --env-file deploy/.env -f deploy/compose.yml up -d
+```
 
-Read by `deploy/compose.yml`. Template: `deploy/.env.example`.
+Wait for Postgres to be healthy before running the migration. The API starts without running migrations automatically. The legacy MCP image starts without provider credentials and the generation endpoint returns HTTP 410.
 
-| Key | Required | Notes |
-|---|---|---|
-| `SITE_ADDRESS` | no | Keep `http://…`: the edge terminates TLS, app Caddy serves plain HTTP |
-| `CORS_ORIGINS` | yes | Exact `https://` origin(s), comma-separated. No stale default — unset means blocked |
-| `DB_PASSWORD` | yes | `openssl rand -hex 24`; URL-safe (hex) |
-| `SUPABASE_URL` | yes | Supabase project URL |
-| `SUPABASE_SECRET_KEY` | yes | `sb_secret_…`; server-side only, never baked into images |
-| `TURN_SECRET` / `TURN_URL` | no | Empty = STUN-only collab |
-| `GEMINI_API_KEY` | yes | MCP proxy only; server-side only |
+The inherited frontend-only Render descriptor retains its npm lockfile for standalone builds. The monorepo and canonical Docker builds use pnpm.
 
-## 3. CI / deploy plumbing (GitHub repo settings)
-
-See `docs/SECRETS.md` for the full inventory (`VPS_*`, `VITE_*`,
-`BACKEND_URL`/`SITE_URL` variables). `VPS_COMPOSE_DIR` points at the
-server checkout of **this** repo (e.g. `/opt/flowdraw-monorepo`).
+See [release configuration](SECRETS.md) for future deployment settings.

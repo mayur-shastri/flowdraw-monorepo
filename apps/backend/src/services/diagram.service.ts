@@ -2,8 +2,7 @@ import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import prisma from "../utils/prismaClient";
 import { CustomError } from "../utils/CustomError";
 import type { Prisma } from "../../generated/prisma";
-
-export type DiagramAccess = "OWNER" | "EDIT" | "VIEW";
+import type { DiagramAccess } from "@flowdraw/core";
 
 async function findAccessibleDiagram(userId: string, diagramId: string) {
     const result = await prisma.diagram.findFirst({
