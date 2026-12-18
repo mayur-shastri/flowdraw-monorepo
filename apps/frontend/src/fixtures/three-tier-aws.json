@@ -1,0 +1,415 @@
+{
+    "title":  "Three-tier AWS web architecture",
+    "description":  "Browser -\u003e API Gateway -\u003e two services in a VPC, backed by Postgres and Redis. Exercises icons, frames, orthogonal connectors, labels, and dashed links.",
+    "elements":  [
+                     {
+                         "id":  "browser1",
+                         "type":  "icon",
+                         "icon":  "browser",
+                         "x":  80,
+                         "y":  60,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#334155",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "Web client",
+                         "connectionIds":  [
+                                               "c1"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "gw",
+                         "type":  "icon",
+                         "icon":  "api-gateway",
+                         "x":  300,
+                         "y":  60,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#334155",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "API Gateway",
+                         "connectionIds":  [
+                                               "c1",
+                                               "c2",
+                                               "c3"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "orders",
+                         "type":  "icon",
+                         "icon":  "microservice",
+                         "x":  260,
+                         "y":  300,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#334155",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "Orders API",
+                         "connectionIds":  [
+                                               "c2",
+                                               "c4",
+                                               "c5"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "users",
+                         "type":  "icon",
+                         "icon":  "microservice",
+                         "x":  500,
+                         "y":  300,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#334155",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "Users API",
+                         "connectionIds":  [
+                                               "c3"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "odb",
+                         "type":  "icon",
+                         "icon":  "postgresql",
+                         "x":  260,
+                         "y":  480,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#4169E1",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "Orders DB",
+                         "connectionIds":  [
+                                               "c4"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "cache",
+                         "type":  "icon",
+                         "icon":  "redis",
+                         "x":  500,
+                         "y":  480,
+                         "width":  104,
+                         "height":  124,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#FF4438",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "Cache",
+                         "connectionIds":  [
+                                               "c5"
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "vpc",
+                         "type":  "frame",
+                         "children":  [
+                                          "orders",
+                                          "users",
+                                          "odb",
+                                          "cache"
+                                      ],
+                         "x":  232,
+                         "y":  272,
+                         "width":  400,
+                         "height":  360,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#64748b",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1
+                                   },
+                         "isSelected":  false,
+                         "text":  "VPC - eu-west-1",
+                         "connectionIds":  [
+
+                                           ],
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "a1",
+                         "type":  "arrow",
+                         "x":  184,
+                         "y":  122,
+                         "width":  116,
+                         "height":  0,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#1e1e1e",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1,
+                                       "fontSize":  14
+                                   },
+                         "isSelected":  false,
+                         "startPoint":  {
+                                            "x":  184,
+                                            "y":  122
+                                        },
+                         "endPoint":  {
+                                          "x":  300,
+                                          "y":  122
+                                      },
+                         "connectionId":  "c1",
+                         "startSide":  "right",
+                         "endSide":  "left",
+                         "direction":  "right",
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "a2",
+                         "type":  "arrow",
+                         "x":  312,
+                         "y":  184,
+                         "width":  0,
+                         "height":  116,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#1e1e1e",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1,
+                                       "fontSize":  14
+                                   },
+                         "isSelected":  false,
+                         "startPoint":  {
+                                            "x":  340,
+                                            "y":  184
+                                        },
+                         "endPoint":  {
+                                          "x":  312,
+                                          "y":  300
+                                      },
+                         "connectionId":  "c2",
+                         "startSide":  "bottom",
+                         "endSide":  "top",
+                         "direction":  "right",
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "a3",
+                         "type":  "arrow",
+                         "x":  352,
+                         "y":  184,
+                         "width":  200,
+                         "height":  116,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#1e1e1e",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1,
+                                       "fontSize":  14
+                                   },
+                         "isSelected":  false,
+                         "startPoint":  {
+                                            "x":  380,
+                                            "y":  184
+                                        },
+                         "endPoint":  {
+                                          "x":  540,
+                                          "y":  300
+                                      },
+                         "connectionId":  "c3",
+                         "startSide":  "bottom",
+                         "endSide":  "top",
+                         "direction":  "right",
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "a4",
+                         "type":  "arrow",
+                         "x":  312,
+                         "y":  424,
+                         "width":  0,
+                         "height":  56,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#1e1e1e",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1,
+                                       "fontSize":  14
+                                   },
+                         "isSelected":  false,
+                         "text":  "reads / writes",
+                         "startPoint":  {
+                                            "x":  312,
+                                            "y":  424
+                                        },
+                         "endPoint":  {
+                                          "x":  312,
+                                          "y":  480
+                                      },
+                         "connectionId":  "c4",
+                         "startSide":  "bottom",
+                         "endSide":  "top",
+                         "direction":  "right",
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     },
+                     {
+                         "id":  "a5",
+                         "type":  "arrow",
+                         "x":  364,
+                         "y":  362,
+                         "width":  136,
+                         "height":  180,
+                         "angle":  0,
+                         "style":  {
+                                       "strokeColor":  "#1e1e1e",
+                                       "backgroundColor":  "transparent",
+                                       "strokeWidth":  2,
+                                       "fillStyle":  "solid",
+                                       "opacity":  1,
+                                       "fontSize":  14
+                                   },
+                         "isSelected":  false,
+                         "text":  "cache-aside",
+                         "lineStyle":  "dashed",
+                         "startPoint":  {
+                                            "y":  362,
+                                            "x":  364
+                                        },
+                         "endPoint":  {
+                                          "x":  500,
+                                          "y":  542
+                                      },
+                         "connectionId":  "c5",
+                         "startSide":  "right",
+                         "endSide":  "left",
+                         "direction":  "right",
+                         "version":  1,
+                         "versionNonce":  0.42,
+                         "isDeleted":  false
+                     }
+                 ],
+    "connections":  [
+                        {
+                            "id":  "c1",
+                            "arrowElementId":  "a1",
+                            "startElementId":  "browser1",
+                            "endElementId":  "gw",
+                            "startAngle":  0,
+                            "endAngle":  3.14159,
+                            "version":  1,
+                            "versionNonce":  0.42,
+                            "isDeleted":  false
+                        },
+                        {
+                            "id":  "c2",
+                            "arrowElementId":  "a2",
+                            "startElementId":  "gw",
+                            "endElementId":  "orders",
+                            "startAngle":  1.9,
+                            "endAngle":  -1.2,
+                            "version":  1,
+                            "versionNonce":  0.42,
+                            "isDeleted":  false
+                        },
+                        {
+                            "id":  "c3",
+                            "arrowElementId":  "a3",
+                            "startElementId":  "gw",
+                            "endElementId":  "users",
+                            "startAngle":  0.876,
+                            "endAngle":  -2.266,
+                            "version":  1,
+                            "versionNonce":  0.42,
+                            "isDeleted":  false
+                        },
+                        {
+                            "id":  "c4",
+                            "arrowElementId":  "a4",
+                            "startElementId":  "orders",
+                            "endElementId":  "odb",
+                            "startAngle":  1.5708,
+                            "endAngle":  -1.5708,
+                            "version":  1,
+                            "versionNonce":  0.42,
+                            "isDeleted":  false
+                        },
+                        {
+                            "id":  "c5",
+                            "arrowElementId":  "a5",
+                            "startElementId":  "orders",
+                            "endElementId":  "cache",
+                            "startAngle":  0,
+                            "endAngle":  3.14159,
+                            "version":  1,
+                            "versionNonce":  0.42,
+                            "isDeleted":  false
+                        }
+                    ]
+}

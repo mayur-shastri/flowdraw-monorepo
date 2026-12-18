@@ -1,0 +1,126 @@
+{
+  "title": "RAG pipeline with vector storage",
+  "description": "Documents are embedded into a vector index; the app prompts an LLM which retrieves context and answers through an API. Exercises curved routing, dashed retrieval links, and obstacle avoidance.",
+  "elements": [
+    {
+      "id": "docs", "type": "icon", "icon": "external",
+      "x": 60, "y": 80, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Docs",
+      "connectionIds": ["r1"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "emb", "type": "icon", "icon": "embedding",
+      "x": 300, "y": 80, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Embeddings",
+      "connectionIds": ["r1", "r2"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "vdb", "type": "icon", "icon": "vector-db",
+      "x": 540, "y": 80, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Vector index",
+      "connectionIds": ["r2", "r4"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "client", "type": "icon", "icon": "browser",
+      "x": 60, "y": 360, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "App",
+      "connectionIds": ["r3", "r6"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "llm", "type": "icon", "icon": "llm",
+      "x": 300, "y": 360, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "LLM",
+      "connectionIds": ["r3", "r4", "r5"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "api", "type": "icon", "icon": "microservice",
+      "x": 540, "y": 360, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Answer API",
+      "connectionIds": ["r5", "r6"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "rag", "type": "frame",
+      "children": ["emb", "vdb", "llm"],
+      "x": 272, "y": 52, "width": 400, "height": 460, "angle": 0,
+      "style": { "strokeColor": "#64748b", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "RAG pipeline",
+      "connectionIds": [],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s1", "type": "arrow",
+      "x": 164, "y": 142, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "chunk + embed",
+      "startPoint": { "x": 164, "y": 142 }, "endPoint": { "x": 300, "y": 142 },
+      "connectionId": "r1", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s2", "type": "arrow",
+      "x": 404, "y": 142, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false,
+      "startPoint": { "x": 404, "y": 142 }, "endPoint": { "x": 540, "y": 142 },
+      "connectionId": "r2", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s3", "type": "arrow",
+      "x": 164, "y": 422, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "prompt", "routing": "curved",
+      "startPoint": { "x": 164, "y": 422 }, "endPoint": { "x": 300, "y": 422 },
+      "connectionId": "r3", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s4", "type": "arrow",
+      "x": 352, "y": 204, "width": 240, "height": 156, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "retrieve top-k",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 352, "y": 360 }, "endPoint": { "x": 592, "y": 204 },
+      "connectionId": "r4", "startSide": "top", "endSide": "bottom", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s5", "type": "arrow",
+      "x": 404, "y": 422, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "answer",
+      "startPoint": { "x": 404, "y": 422 }, "endPoint": { "x": 540, "y": 422 },
+      "connectionId": "r5", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "s6", "type": "arrow",
+      "x": 164, "y": 422, "width": 376, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "GET /answer",
+      "startPoint": { "x": 164, "y": 452 }, "endPoint": { "x": 540, "y": 452 },
+      "connectionId": "r6", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    }
+  ],
+  "connections": [
+    { "id": "r1", "arrowElementId": "s1", "startElementId": "docs", "endElementId": "emb", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "r2", "arrowElementId": "s2", "startElementId": "emb", "endElementId": "vdb", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "r3", "arrowElementId": "s3", "startElementId": "client", "endElementId": "llm", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "r4", "arrowElementId": "s4", "startElementId": "llm", "endElementId": "vdb", "startAngle": -0.862, "endAngle": 2.278, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "r5", "arrowElementId": "s5", "startElementId": "llm", "endElementId": "api", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "r6", "arrowElementId": "s6", "startElementId": "client", "endElementId": "api", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false }
+  ]
+}

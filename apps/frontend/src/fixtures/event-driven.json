@@ -1,0 +1,118 @@
+{
+  "title": "Event-driven microservices",
+  "description": "Order service publishes to Kafka; inventory and notification consumers project a read model and fan out to SNS. Exercises labels, dashed links, and a boundary frame.",
+  "elements": [
+    {
+      "id": "order-svc", "type": "icon", "icon": "microservice",
+      "x": 80, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Order service",
+      "connectionIds": ["e1"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "kafka", "type": "icon", "icon": "kafka",
+      "x": 320, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#231F20", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "orders.events",
+      "connectionIds": ["e1", "e2", "e3"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "inv", "type": "icon", "icon": "worker",
+      "x": 560, "y": 100, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Inventory",
+      "connectionIds": ["e2", "e5"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "notif", "type": "icon", "icon": "worker",
+      "x": 560, "y": 340, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Notifications",
+      "connectionIds": ["e3", "e4"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "sns", "type": "icon", "icon": "sns",
+      "x": 800, "y": 340, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Email / SMS",
+      "connectionIds": ["e4"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "readmodel", "type": "icon", "icon": "mongodb",
+      "x": 800, "y": 100, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#47A248", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Read model",
+      "connectionIds": ["e5"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "backbone", "type": "frame",
+      "children": ["kafka", "inv", "notif"],
+      "x": 292, "y": 72, "width": 400, "height": 420, "angle": 0,
+      "style": { "strokeColor": "#64748b", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Event backbone",
+      "connectionIds": [],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "b1", "type": "arrow",
+      "x": 184, "y": 282, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "publish",
+      "startPoint": { "x": 184, "y": 282 }, "endPoint": { "x": 320, "y": 282 },
+      "connectionId": "e1", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "b2", "type": "arrow",
+      "x": 372, "y": 220, "width": 240, "height": 4, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "subscribe",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 372, "y": 220 }, "endPoint": { "x": 612, "y": 224 },
+      "connectionId": "e2", "startSide": "top", "endSide": "bottom", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "b3", "type": "arrow",
+      "x": 372, "y": 340, "width": 240, "height": 4, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "subscribe",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 372, "y": 344 }, "endPoint": { "x": 612, "y": 340 },
+      "connectionId": "e3", "startSide": "bottom", "endSide": "top", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "b4", "type": "arrow",
+      "x": 664, "y": 402, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "fan-out",
+      "startPoint": { "x": 664, "y": 402 }, "endPoint": { "x": 800, "y": 402 },
+      "connectionId": "e4", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "b5", "type": "arrow",
+      "x": 664, "y": 162, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "project",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 664, "y": 162 }, "endPoint": { "x": 800, "y": 162 },
+      "connectionId": "e5", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    }
+  ],
+  "connections": [
+    { "id": "e1", "arrowElementId": "b1", "startElementId": "order-svc", "endElementId": "kafka", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "e2", "arrowElementId": "b2", "startElementId": "kafka", "endElementId": "inv", "startAngle": -0.4636, "endAngle": 2.678, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "e3", "arrowElementId": "b3", "startElementId": "kafka", "endElementId": "notif", "startAngle": 0.4636, "endAngle": -2.678, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "e4", "arrowElementId": "b4", "startElementId": "notif", "endElementId": "sns", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "e5", "arrowElementId": "b5", "startElementId": "inv", "endElementId": "readmodel", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false }
+  ]
+}

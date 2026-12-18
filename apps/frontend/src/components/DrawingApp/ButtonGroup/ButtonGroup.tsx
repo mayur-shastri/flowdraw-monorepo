@@ -1,0 +1,422 @@
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import { Download, FileJson, FileUp, ImageDown, MoreVertical, Save as SaveIcon, UserPlus, X } from "lucide-react";
+import { useDiagramContext } from "../../../contexts/DiagramContext/DiagramContext";
+import { useCanvasContext } from "../../../contexts/CanvasContext/CanvasContext";
+import { supabase } from "../../../utils/supabaseClient";
+import { toast } from "sonner";
+import axios from "axios";
+import GradientButton from "../../Buttons/GradientButton";
+import { exportDiagramSvg } from "../../../utils/exportSvg";
+import { remapImportIds } from "../../../utils/diagramOps";
+import { generateId } from "../../../utils/helpers";
+import { useDiagramSave } from "../../../hooks/useDiagramSave";
+
+const accessLevels = [
+  { value: "VIEW", label: "Viewer" },
+  { value: "EDIT", label: "Editor" },
+];
+
+type ButtonGroupProps = {
+    diagramTitle : string | null;
+    /** Static in-header rendering instead of the floating trigger. */
+    embedded?: boolean;
+    /** Controlled invite modal (lets the header Share button open it). */
+    inviteOpen?: boolean;
+    onInviteOpenChange?: (open: boolean) => void;
+};
+
+const ButtonGroup: React.FC<ButtonGroupProps> = ({
+  diagramTitle,
+  embedded = false,
+  inviteOpen: controlledInviteOpen,
+  onInviteOpenChange,
+}) => {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Invite modal state/logic (controlled from the shell when provided)
+  const [internalInviteOpen, setInternalInviteOpen] = useState(false);
+  const showInvite = controlledInviteOpen ?? internalInviteOpen;
+  const setShowInvite = onInviteOpenChange ?? setInternalInviteOpen;
+  const [email, setEmail] = useState("");
+  const [access, setAccess] = useState("VIEW");
+  const [sendingInvite, setSendingInvite] = useState(false);
+
+  // Save modal state/logic
+  const [showSave, setShowSave] = useState(false);
+  const [newTitle, setNewTitle] = useState(diagramTitle);            // <-- CHANGED: single input only
+  const { save, saving } = useDiagramSave();
+
+  const { currentDiagramId } = useDiagramContext();
+  const { elements, connections, setElements, setConnections, setSelectedElementIds } =
+    useCanvasContext();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const download = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const slug = (diagramTitle ?? "diagram").replace(/[^\w\-]+/g, "-").toLowerCase();
+
+  const exportSvgFile = () => {
+    const svg = exportDiagramSvg(elements, connections);
+    download(`${slug}.svg`, svg, "image/svg+xml");
+    toast.success("SVG exported");
+  };
+
+  const exportPngFile = () => {
+    const canvas = document.getElementById("flowdraw-canvas") as HTMLCanvasElement | null;
+    if (!canvas) {
+      toast.error("Canvas not found");
+      return;
+    }
+    // Transparent background, like the canvas itself.
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `${slug}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast.success("PNG exported");
+  };
+
+  const exportJsonFile = () => {
+    const payload = {
+      app: "flowdraw",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      title: diagramTitle ?? "Untitled",
+      elements: elements.filter((el) => !el.isDeleted),
+      connections: connections.filter((c) => !c.isDeleted),
+    };
+    download(`${slug}.flowdraw.json`, JSON.stringify(payload, null, 2), "application/json");
+    toast.success("JSON exported");
+  };
+
+  const importJsonFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const els = Array.isArray(parsed) ? parsed : parsed.elements;
+        const conns = Array.isArray(parsed) ? [] : parsed.connections ?? [];
+        if (!Array.isArray(els)) throw new Error("bad file");
+        const result = remapImportIds(els, Array.isArray(conns) ? conns : [], generateId);
+        setElements((prev) => [...prev, ...result.elements]);
+        setConnections((prev) => [...prev, ...result.connections]);
+        setSelectedElementIds(result.elements.map((el) => el.id));
+        toast.success(
+          `Imported ${result.imported} elements` +
+            (result.skipped > 0 ? `, skipped ${result.skipped} unknown` : "")
+        );
+      } catch {
+        toast.error("Could not import that file");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const openMenu = () => setMenuOpen(true);
+  const closeMenu = () => setMenuOpen(false);
+  const toggleMenu = () => setMenuOpen((v) => !v);
+
+  // Close on click outside / ESC
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function onDocClick(e: MouseEvent) {
+      const t = e.target as Node;
+      if (menuRef.current?.contains(t) || triggerRef.current?.contains(t)) return;
+      closeMenu();
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu();
+        triggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  // Save logic lives in useDiagramSave so the header shares one code path.
+  const doSave = useCallback(async () => {
+    const ok = await save(newTitle ?? "");
+    if (ok) {
+      setShowSave(false);
+      setNewTitle("");
+    }
+  }, [save, newTitle]);
+
+  // Invite logic
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSendingInvite(true);
+    try {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+      if (sessionError || !session) {
+        toast.error(sessionError?.message || "User not authenticated");
+        setSendingInvite(false);
+        return;
+      }
+      const accessToken = session.access_token;
+      axios.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
+
+      await axios.post(`${import.meta.env.VITE_BACKEND_URL}/invitations/invite`, {
+        diagramId: currentDiagramId,
+        email,
+        access,
+      });
+
+      toast.success("Invitation sent!");
+      setShowInvite(false);
+      setEmail("");
+      setAccess("VIEW");
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to send invite");
+    } finally {
+      setSendingInvite(false);
+    }
+  };
+
+  return (
+    <div className={embedded ? "relative" : "fixed top-4 right-4 z-40"}>
+      {/* Trigger */}
+      <button
+        ref={triggerRef}
+        onClick={toggleMenu}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        className={[
+          "inline-flex items-center justify-center",
+          embedded
+            ? "rounded-md px-2 py-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            : "rounded-lg border border-slate-200 bg-white/90 backdrop-blur px-3 py-2 shadow-sm",
+          "hover:shadow transition",
+          "focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+        ].join(" ")}
+        title="Actions"
+      >
+        <MoreVertical className="h-5 w-5" />
+        <span className="sr-only">Open actions menu</span>
+      </button>
+
+      {/* Dropdown panel */}
+      {menuOpen && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Canvas actions"
+          className={[
+            "absolute right-0 mt-2 w-56 origin-top-right z-50",
+            "rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900",
+          ].join(" ")}
+        >
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              setShowInvite(true);
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <UserPlus className="h-4 w-4" />
+            Invite collaborators…
+          </button>
+
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              // Pre-fill the title field with the current diagram title
+              setNewTitle(diagramTitle ?? "");           // <-- CHANGED: prefill
+              setShowSave(true);
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <SaveIcon className="h-4 w-4" />
+            Save diagram
+          </button>
+
+          <div className="my-1 h-px bg-slate-100" />
+
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              exportSvgFile();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Download className="h-4 w-4" />
+            Export SVG
+          </button>
+
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              exportPngFile();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <ImageDown className="h-4 w-4" />
+            Export PNG
+          </button>
+
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              exportJsonFile();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <FileJson className="h-4 w-4" />
+            Export JSON
+          </button>
+
+          <button
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              fileRef.current?.click();
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <FileUp className="h-4 w-4" />
+            Import JSON…
+          </button>
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) importJsonFile(file);
+            }}
+          />
+        </div>
+      )}
+
+      {/* Invite modal */}
+      {showInvite && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm relative">
+            <button
+              className="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              onClick={() => setShowInvite(false)}
+              title="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <h2 className="text-lg font-semibold mb-4">Invite to Collaborate</h2>
+            <form onSubmit={handleInviteSubmit} className="space-y-4">
+              <input
+                type="email"
+                className="w-full border rounded px-3 py-2"
+                placeholder="Enter email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoFocus
+              />
+              <select
+                className="w-full border rounded px-3 py-2"
+                value={access}
+                onChange={(e) => setAccess(e.target.value)}
+                required
+              >
+                {accessLevels.map((level) => (
+                  <option key={level.value} value={level.value}>
+                    {level.label}
+                  </option>
+                ))}
+              </select>
+              <GradientButton type="submit" className="w-full" disabled={sendingInvite}>
+                {sendingInvite ? "Sending..." : "Send Invite"}
+              </GradientButton>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Save modal (rename inline) */}
+      {showSave && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm relative">
+            <button
+              className="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              onClick={() => {
+                setShowSave(false);
+                setNewTitle("");
+              }}
+              title="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h2 className="text-lg font-semibold mb-3">Save Diagram</h2>
+            <label className="block text-sm text-slate-600 mb-2" htmlFor="diagram-title">
+              Rename (optional)
+            </label>
+            <input
+              id="diagram-title"
+              type="text"
+              className="w-full border rounded px-3 py-2 mb-2"
+              placeholder="Enter diagram name"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              autoFocus
+            />
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50"
+                onClick={() => {
+                  setShowSave(false);
+                  setNewTitle("");
+                }}
+              >
+                Cancel
+              </button>
+              <GradientButton
+                type="button"
+                disabled={saving || !newTitle.trim()}
+                onClick={() => void doSave()}
+              >
+                {saving ? "Saving…" : "Save"}
+              </GradientButton>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ButtonGroup;
+

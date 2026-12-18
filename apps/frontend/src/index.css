@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* FlowDraw editor design tokens. Inter/Geist preferred, system fallback
+ * so production builds never depend on a font CDN at runtime. */
+:root {
+  --fd-font: "Inter", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fd-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  --fd-accent: #4f46e5;
+  --fd-accent-strong: #4338ca;
+  --fd-header-h: 52px;
+  --fd-rail-w: 48px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--fd-font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+/* Visible, consistent keyboard focus across shell controls. */
+.fd-focus:focus-visible {
+  outline: 2px solid var(--fd-accent);
+  outline-offset: 1px;
+}
+
+/* Slim scrollbars for panels. */
+.fd-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.55) transparent;
+}
+.fd-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.fd-scroll::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.45);
+  border-radius: 8px;
+}
+
+/* One-line truncation helper for chips and list rows. */
+.fd-ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

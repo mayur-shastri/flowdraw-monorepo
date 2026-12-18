@@ -1,0 +1,163 @@
+{
+  "title": "Distributed payment processing",
+  "description": "Checkout through an ALB into payments and ledger services, with Postgres, Redis idempotency, Stripe, and an SQS settlement queue inside a PCI scope.",
+  "elements": [
+    {
+      "id": "app", "type": "icon", "icon": "mobile",
+      "x": 60, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Checkout",
+      "connectionIds": ["p1"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "lb", "type": "icon", "icon": "load-balancer",
+      "x": 280, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "ALB",
+      "connectionIds": ["p1", "p2", "p3"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "api", "type": "icon", "icon": "microservice",
+      "x": 500, "y": 140, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Payments API",
+      "connectionIds": ["p2", "p4", "p5", "p6"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "ledger", "type": "icon", "icon": "microservice",
+      "x": 500, "y": 320, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Ledger",
+      "connectionIds": ["p3", "p7", "p8"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "pg", "type": "icon", "icon": "postgresql",
+      "x": 740, "y": 320, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#4169E1", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Ledger DB",
+      "connectionIds": ["p4", "p7"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "idem", "type": "icon", "icon": "redis",
+      "x": 740, "y": 140, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#FF4438", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Idempotency",
+      "connectionIds": ["p5"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "stripe", "type": "icon", "icon": "external",
+      "x": 980, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Stripe",
+      "connectionIds": ["p6"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "settle", "type": "icon", "icon": "sqs",
+      "x": 500, "y": 500, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Settlement",
+      "connectionIds": ["p8"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "pci", "type": "frame",
+      "children": ["api", "ledger", "pg"],
+      "x": 472, "y": 112, "width": 400, "height": 360, "angle": 0,
+      "style": { "strokeColor": "#64748b", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "PCI scope",
+      "connectionIds": [],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q1", "type": "arrow",
+      "x": 164, "y": 282, "width": 116, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false,
+      "startPoint": { "x": 164, "y": 282 }, "endPoint": { "x": 280, "y": 282 },
+      "connectionId": "p1", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q2", "type": "arrow",
+      "x": 384, "y": 220, "width": 116, "height": 62, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false,
+      "startPoint": { "x": 384, "y": 250 }, "endPoint": { "x": 500, "y": 220 },
+      "connectionId": "p2", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q3", "type": "arrow",
+      "x": 384, "y": 314, "width": 116, "height": 62, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false,
+      "startPoint": { "x": 384, "y": 314 }, "endPoint": { "x": 500, "y": 344 },
+      "connectionId": "p3", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q4", "type": "arrow",
+      "x": 604, "y": 382, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "post entries",
+      "startPoint": { "x": 604, "y": 382 }, "endPoint": { "x": 740, "y": 382 },
+      "connectionId": "p4", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q5", "type": "arrow",
+      "x": 604, "y": 202, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "idempotency keys",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 604, "y": 202 }, "endPoint": { "x": 740, "y": 202 },
+      "connectionId": "p5", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q6", "type": "arrow",
+      "x": 604, "y": 202, "width": 376, "height": 80, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "charge",
+      "startPoint": { "x": 604, "y": 230 }, "endPoint": { "x": 980, "y": 262 },
+      "connectionId": "p6", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q7", "type": "arrow",
+      "x": 604, "y": 382, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false,
+      "startPoint": { "x": 604, "y": 410 }, "endPoint": { "x": 740, "y": 410 },
+      "connectionId": "p7", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "q8", "type": "arrow",
+      "x": 552, "y": 444, "width": 0, "height": 56, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "settle",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 552, "y": 444 }, "endPoint": { "x": 552, "y": 500 },
+      "connectionId": "p8", "startSide": "bottom", "endSide": "top", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    }
+  ],
+  "connections": [
+    { "id": "p1", "arrowElementId": "q1", "startElementId": "app", "endElementId": "lb", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p2", "arrowElementId": "q2", "startElementId": "lb", "endElementId": "api", "startAngle": -0.349, "endAngle": 2.793, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p3", "arrowElementId": "q3", "startElementId": "lb", "endElementId": "ledger", "startAngle": 0.43, "endAngle": -2.727, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p4", "arrowElementId": "q4", "startElementId": "api", "endElementId": "pg", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p5", "arrowElementId": "q5", "startElementId": "api", "endElementId": "idem", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p6", "arrowElementId": "q6", "startElementId": "api", "endElementId": "stripe", "startAngle": 0.165, "endAngle": -2.976, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p7", "arrowElementId": "q7", "startElementId": "ledger", "endElementId": "pg", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "p8", "arrowElementId": "q8", "startElementId": "ledger", "endElementId": "settle", "startAngle": 1.5708, "endAngle": -1.5708, "version": 1, "versionNonce": 0.42, "isDeleted": false }
+  ]
+}

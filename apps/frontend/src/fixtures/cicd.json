@@ -1,0 +1,145 @@
+{
+  "title": "CI/CD deployment architecture",
+  "description": "Push to build to staged and production Kubernetes deployments, with Prometheus metrics and Grafana dashboards. Exercises curved promotion links and dashed scrape links.",
+  "elements": [
+    {
+      "id": "gh", "type": "icon", "icon": "external",
+      "x": 60, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "GitHub",
+      "connectionIds": ["d1"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "ci", "type": "icon", "icon": "worker",
+      "x": 300, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#334155", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "CI · build",
+      "connectionIds": ["d1", "d2"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "img", "type": "icon", "icon": "docker",
+      "x": 540, "y": 220, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#2496ED", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "App image",
+      "connectionIds": ["d2", "d3", "d4"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "stg", "type": "icon", "icon": "kubernetes",
+      "x": 780, "y": 120, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#326CE5", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Staging",
+      "connectionIds": ["d3", "d5"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "prod", "type": "icon", "icon": "kubernetes",
+      "x": 780, "y": 320, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#326CE5", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Production",
+      "connectionIds": ["d4", "d6"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "prom", "type": "icon", "icon": "prometheus",
+      "x": 1020, "y": 120, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#E6522C", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Metrics",
+      "connectionIds": ["d5", "d6", "d7"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "graf", "type": "icon", "icon": "grafana",
+      "x": 1020, "y": 320, "width": 104, "height": 124, "angle": 0,
+      "style": { "strokeColor": "#F46800", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Dashboards",
+      "connectionIds": ["d7"],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "cluster", "type": "frame",
+      "children": ["stg", "prod"],
+      "x": 752, "y": 92, "width": 160, "height": 380, "angle": 0,
+      "style": { "strokeColor": "#64748b", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1 },
+      "isSelected": false, "text": "Cluster",
+      "connectionIds": [],
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t1", "type": "arrow",
+      "x": 164, "y": 282, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "push",
+      "startPoint": { "x": 164, "y": 282 }, "endPoint": { "x": 300, "y": 282 },
+      "connectionId": "d1", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t2", "type": "arrow",
+      "x": 404, "y": 282, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "build + push",
+      "startPoint": { "x": 404, "y": 282 }, "endPoint": { "x": 540, "y": 282 },
+      "connectionId": "d2", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t3", "type": "arrow",
+      "x": 592, "y": 182, "width": 188, "height": 38, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "deploy",
+      "startPoint": { "x": 592, "y": 220 }, "endPoint": { "x": 832, "y": 244 },
+      "connectionId": "d3", "startSide": "top", "endSide": "bottom", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t4", "type": "arrow",
+      "x": 644, "y": 282, "width": 136, "height": 100, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "promote", "routing": "curved",
+      "startPoint": { "x": 644, "y": 300 }, "endPoint": { "x": 780, "y": 360 },
+      "connectionId": "d4", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t5", "type": "arrow",
+      "x": 884, "y": 182, "width": 136, "height": 0, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "scrape",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 884, "y": 182 }, "endPoint": { "x": 1020, "y": 182 },
+      "connectionId": "d5", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t6", "type": "arrow",
+      "x": 884, "y": 244, "width": 136, "height": 138, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "scrape",
+      "lineStyle": "dashed",
+      "startPoint": { "x": 884, "y": 360 }, "endPoint": { "x": 1020, "y": 220 },
+      "connectionId": "d6", "startSide": "right", "endSide": "left", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    },
+    {
+      "id": "t7", "type": "arrow",
+      "x": 1072, "y": 244, "width": 0, "height": 76, "angle": 0,
+      "style": { "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "fillStyle": "solid", "opacity": 1, "fontSize": 14 },
+      "isSelected": false, "text": "dashboards",
+      "startPoint": { "x": 1072, "y": 244 }, "endPoint": { "x": 1072, "y": 320 },
+      "connectionId": "d7", "startSide": "bottom", "endSide": "top", "direction": "right",
+      "version": 1, "versionNonce": 0.42, "isDeleted": false
+    }
+  ],
+  "connections": [
+    { "id": "d1", "arrowElementId": "t1", "startElementId": "gh", "endElementId": "ci", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d2", "arrowElementId": "t2", "startElementId": "ci", "endElementId": "img", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d3", "arrowElementId": "t3", "startElementId": "img", "endElementId": "stg", "startAngle": -0.405, "endAngle": 2.737, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d4", "arrowElementId": "t4", "startElementId": "img", "endElementId": "prod", "startAngle": 0.5, "endAngle": -2.642, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d5", "arrowElementId": "t5", "startElementId": "stg", "endElementId": "prom", "startAngle": 0, "endAngle": 3.14159, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d6", "arrowElementId": "t6", "startElementId": "prod", "endElementId": "prom", "startAngle": -0.695, "endAngle": 2.446, "version": 1, "versionNonce": 0.42, "isDeleted": false },
+    { "id": "d7", "arrowElementId": "t7", "startElementId": "prom", "endElementId": "graf", "startAngle": 1.5708, "endAngle": -1.5708, "version": 1, "versionNonce": 0.42, "isDeleted": false }
+  ]
+}

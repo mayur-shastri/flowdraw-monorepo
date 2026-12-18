@@ -1,0 +1,25 @@
+{$SITE_ADDRESS} {
+	# API + realtime go to the backend container (same origin => no CORS issues).
+	handle /diagrams/* {
+		reverse_proxy api:5000
+	}
+	handle /invitations/* {
+		reverse_proxy api:5000
+	}
+	handle /users/* {
+		reverse_proxy api:5000
+	}
+	handle /turn/* {
+		reverse_proxy api:5000
+	}
+	handle /socket.io/* {
+		reverse_proxy api:5000
+	}
+
+	# Everything else is the SPA.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
