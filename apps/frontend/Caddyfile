@@ -16,6 +16,12 @@
 		reverse_proxy api:5000
 	}
 
+	# MCP diagram-generation proxy (same origin => no CORS issues).
+	handle /mcp/* {
+		uri strip_prefix /mcp
+		reverse_proxy mcp:5001
+	}
+
 	# Everything else is the SPA.
 	handle {
 		root * /srv
