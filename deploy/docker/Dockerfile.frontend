@@ -1,38 +1,19 @@
-# FlowDraw frontend (Vite SPA + Caddy). Build context is the monorepo root.
-# Local:  docker compose -f deploy/compose.yml up -d --build web
-# CI passes VITE_* as build args from GitHub Actions secrets (baked in).
-
-FROM node:22-alpine AS deps
+FROM node:22-alpine AS build
 WORKDIR /repo
 RUN corepack enable
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-COPY apps/frontend/package.json ./apps/frontend/package.json
-COPY packages/core/package.json ./packages/core/package.json
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY apps/frontend/package.json apps/frontend/package.json
+COPY packages/core/package.json packages/core/package.json
 RUN pnpm install --frozen-lockfile --filter @flowdraw/frontend...
-
-FROM node:22-alpine AS builder
-WORKDIR /repo
-RUN corepack enable
-COPY --from=deps /repo/node_modules ./node_modules
-COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
-COPY apps/frontend ./apps/frontend
-COPY packages/core ./packages/core
-
+COPY packages/core packages/core
+COPY apps/frontend apps/frontend
 ARG VITE_BACKEND_URL
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_PUBLISHABLE_KEY
-ARG VITE_MCP_BACKEND_URL=""
-
-ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
-ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
-ENV VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY
-ENV VITE_MCP_BACKEND_URL=$VITE_MCP_BACKEND_URL
-
-WORKDIR /repo/apps/frontend
-RUN pnpm build
+RUN test -n "$VITE_BACKEND_URL" && test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+RUN pnpm --filter @flowdraw/frontend build
 
 FROM caddy:2-alpine
-COPY --from=builder /repo/apps/frontend/dist /srv
+COPY --from=build /repo/apps/frontend/dist /srv
 COPY apps/frontend/Caddyfile /etc/caddy/Caddyfile
-
 EXPOSE 80 443

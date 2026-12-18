@@ -1,45 +1,27 @@
-# FlowDraw backend (Express + Socket.IO + Prisma). Build context is the
-# monorepo root. Migrations run at container boot (idempotent).
-
-FROM node:22-alpine AS deps
+FROM node:22-alpine AS build
+RUN apk add --no-cache openssl
 WORKDIR /repo
 RUN corepack enable
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-COPY apps/backend/package.json ./apps/backend/package.json
-COPY packages/core/package.json ./packages/core/package.json
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY apps/backend/package.json apps/backend/package.json
+COPY packages/core/package.json packages/core/package.json
 RUN pnpm install --frozen-lockfile --filter @flowdraw/backend...
-
-FROM node:22-alpine AS builder
-WORKDIR /repo
-RUN corepack enable
-COPY --from=deps /repo/node_modules ./node_modules
-COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
-COPY apps/backend ./apps/backend
-COPY packages/core ./packages/core
-WORKDIR /repo/apps/backend
-# core types resolve via the workspace symlink; the import is type-only
-# (erased at emit), so the backend bundle has no runtime dependency on it.
-RUN pnpm exec prisma generate
-RUN pnpm build
+COPY packages/core packages/core
+COPY apps/backend apps/backend
+RUN pnpm --filter @flowdraw/backend... build
 
 FROM node:22-alpine
-WORKDIR /app
+RUN apk add --no-cache openssl
+WORKDIR /repo/apps/backend
 ENV NODE_ENV=production
-RUN corepack enable
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml /repo/
-COPY apps/backend/package.json /repo/apps/backend/package.json
-COPY packages/core/package.json /repo/packages/core/package.json
-# Full install (not --prod): the prisma CLI must be present at boot so the
-# entrypoint can run `prisma migrate deploy`.
-RUN cd /repo && pnpm install --frozen-lockfile --filter @flowdraw/backend... \
- && cp -r /repo/node_modules /app/node_modules \
- && rm -rf /repo
-COPY --from=builder /repo/apps/backend/dist ./dist
-COPY --from=builder /repo/apps/backend/prisma ./prisma
-COPY --from=builder /repo/apps/backend/generated ./generated
-COPY apps/backend/docker-entrypoint.sh ./docker-entrypoint.sh
-RUN chmod +x ./docker-entrypoint.sh
-
+# Keep pnpm's virtual store and the app's links in their original layout.
+COPY --from=build /repo/node_modules /repo/node_modules
+COPY --from=build /repo/apps/backend/node_modules ./node_modules
+COPY --from=build /repo/apps/backend/package.json ./package.json
+COPY --from=build /repo/apps/backend/dist ./dist
+COPY --from=build /repo/apps/backend/generated ./generated
+COPY --from=build /repo/apps/backend/prisma ./prisma
+COPY --from=build /repo/packages/core/package.json /repo/packages/core/package.json
+COPY --from=build /repo/packages/core/dist /repo/packages/core/dist
 EXPOSE 5000
-
-CMD ["./docker-entrypoint.sh"]
+CMD ["node", "dist/index.js"]

@@ -1,16 +1,8 @@
-# GHCR pull override for VPS deploys. The images are built and pushed by CI;
-# the server only pulls. Usage on the VPS (after cutover):
-#   docker compose -f compose.yml -f compose.ghcr.yml pull
-#   docker compose -f compose.yml -f compose.ghcr.yml up -d
-# (No --build flag: with both `image` and `build` present, plain `up`
-# uses the pulled image.)
-# GH_OWNER is the new GitHub org/user that will own the monorepo images
-# (see docs/CUTOVER.md); TAG defaults to main.
-
+# Set exact registry references, including @sha256 digests, before promotion.
 services:
   web:
-    image: ghcr.io/${GH_OWNER:?GH_OWNER is required}/flowdraw-frontend:${TAG:-main}
+    image: ${WEB_IMAGE:?WEB_IMAGE is required}
   api:
-    image: ghcr.io/${GH_OWNER:?GH_OWNER is required}/flowdraw-backend:${TAG:-main}
+    image: ${API_IMAGE:?API_IMAGE is required}
   mcp:
-    image: ghcr.io/${GH_OWNER:?GH_OWNER is required}/flowdraw-mcp:${TAG:-main}
+    image: ${MCP_IMAGE:?MCP_IMAGE is required}

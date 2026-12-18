@@ -1,5 +1,8 @@
 {$SITE_ADDRESS} {
 	# API + realtime go to the backend container (same origin => no CORS issues).
+	handle /health/ready {
+		reverse_proxy api:5000
+	}
 	handle /diagrams/* {
 		reverse_proxy api:5000
 	}

@@ -1,91 +1,51 @@
-name: Build and deploy frontend
-
+name: Validate frontend
 on:
+  pull_request:
+    paths:
+      - 'apps/frontend/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.nvmrc'
+      - '.dockerignore'
+      - 'deploy/docker/Dockerfile.frontend'
+      - 'deploy/compose*.yml'
+      - 'deploy/.env.example'
+      - 'deploy/promote.sh'
+      - '.github/workflows/promote.yml'
+      - 'deploy/edge/**'
+      - 'deploy/smoke-image.sh'
+      - '.github/workflows/check-app.yml'
+      - '.github/workflows/frontend.yml'
   push:
     branches: [main]
     paths:
-      - "apps/frontend/**"
-      - "packages/core/**"
-      - "pnpm-workspace.yaml"
-      - "pnpm-lock.yaml"
-      - "deploy/docker/Dockerfile.frontend"
-      - "deploy/compose*.yml"
-      - ".github/workflows/frontend.yml"
-  pull_request:
-    paths:
-      - "apps/frontend/**"
-      - "packages/core/**"
-
+      - 'apps/frontend/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.nvmrc'
+      - '.dockerignore'
+      - 'deploy/docker/Dockerfile.frontend'
+      - 'deploy/compose*.yml'
+      - 'deploy/.env.example'
+      - 'deploy/promote.sh'
+      - '.github/workflows/promote.yml'
+      - 'deploy/edge/**'
+      - 'deploy/smoke-image.sh'
+      - '.github/workflows/check-app.yml'
+      - '.github/workflows/frontend.yml'
 permissions:
   contents: read
   packages: write
-
-env:
-  BACKEND_URL: ${{ vars.BACKEND_URL || 'https://flowdraw.mayurshastri.xyz' }}
-  SITE_URL: ${{ vars.SITE_URL || 'https://flowdraw.mayurshastri.xyz' }}
-
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.11.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @flowdraw/frontend test
-      - run: pnpm --filter @flowdraw/core typecheck
-
-  build-and-deploy:
-    runs-on: ubuntu-latest
-    needs: test
-    if: github.event_name == 'push'
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify build secrets present
-        run: |
-          test -n "${{ secrets.VITE_SUPABASE_URL }}" || { echo "VITE_SUPABASE_URL secret is empty"; exit 1; }
-          test -n "${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}" || { echo "VITE_SUPABASE_PUBLISHABLE_KEY secret is empty"; exit 1; }
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/docker/Dockerfile.frontend
-          push: true
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/flowdraw-frontend:main
-            ghcr.io/${{ github.repository_owner }}/flowdraw-frontend:${{ github.sha }}
-          build-args: |
-            VITE_BACKEND_URL=${{ env.BACKEND_URL }}
-            VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
-            VITE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-            VITE_MCP_BACKEND_URL=${{ vars.VITE_MCP_BACKEND_URL || '' }}
-
-      - name: Deploy on VPS
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -e
-            cd ${{ secrets.VPS_COMPOSE_DIR }}
-            git pull --ff-only
-            export GH_OWNER=${{ github.repository_owner }} TAG=main
-            docker compose -f deploy/compose.yml -f deploy/compose.ghcr.yml pull web
-            docker compose -f deploy/compose.yml -f deploy/compose.ghcr.yml up -d web
-            sleep 5
-            echo "smoke check against: ${{ env.SITE_URL }}"
-            curl -sf "${{ env.SITE_URL }}"/ | grep -qi '<!doctype html>'
-            echo "web smoke check passed"
+  validate:
+    uses: ./.github/workflows/check-app.yml
+    with:
+      app: frontend
+      image: flowdraw-frontend
+    secrets: inherit

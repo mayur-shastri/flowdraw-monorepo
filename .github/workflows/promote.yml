@@ -1,0 +1,52 @@
+name: Promote a verified FlowDraw release
+on:
+  workflow_dispatch:
+    inputs:
+      web_image:
+        description: Verified frontend image digest reference
+        required: true
+        type: string
+      api_image:
+        description: Verified backend image digest reference
+        required: true
+        type: string
+      mcp_image:
+        description: Verified MCP image digest reference
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: flowdraw-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: vars.FLOWDRAW_PRODUCTION_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply the pre-staged release
+        uses: appleboy/ssh-action@v1
+        env:
+          WEB_IMAGE: ${{ inputs.web_image }}
+          API_IMAGE: ${{ inputs.api_image }}
+          MCP_IMAGE: ${{ inputs.mcp_image }}
+          RELEASE_DIR: ${{ vars.FLOWDRAW_RELEASE_DIR }}
+          COMPOSE_PROJECT: ${{ vars.FLOWDRAW_COMPOSE_PROJECT }}
+          FLOWDRAW_ENV_FILE: ${{ vars.FLOWDRAW_ENV_FILE }}
+          SMOKE_ORIGIN: ${{ vars.FLOWDRAW_SMOKE_ORIGIN }}
+          SMOKE_HOST: ${{ vars.FLOWDRAW_SMOKE_HOST }}
+          RELEASE_SHA: ${{ github.sha }}
+          REGISTRY_OWNER: ${{ github.repository_owner }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          envs: WEB_IMAGE,API_IMAGE,MCP_IMAGE,RELEASE_DIR,COMPOSE_PROJECT,FLOWDRAW_ENV_FILE,SMOKE_ORIGIN,SMOKE_HOST,RELEASE_SHA,REGISTRY_OWNER
+          script: |
+            set -eu
+            cd "$RELEASE_DIR"
+            test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+            bash deploy/promote.sh

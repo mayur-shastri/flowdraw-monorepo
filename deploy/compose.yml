@@ -19,17 +19,17 @@ services:
         VITE_BACKEND_URL: ${VITE_BACKEND_URL:-https://flowdraw.mayurshastri.xyz}
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
-        VITE_MCP_BACKEND_URL: ${VITE_MCP_BACKEND_URL:-}
     image: flowdraw-frontend:${TAG:-latest}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://flowdraw-web-1:80}
     ports:
-      - "127.0.0.1:8082:80"
+      - "127.0.0.1:${WEB_PORT:-8082}:80"
     volumes:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - api
+      - mcp
     restart: unless-stopped
 
   api:
@@ -49,6 +49,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   mcp:
@@ -58,8 +60,6 @@ services:
     image: flowdraw-mcp:${TAG:-latest}
     environment:
       PORT: 5001
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
-      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
     restart: unless-stopped
 
   db:
@@ -80,6 +80,11 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
 volumes:
