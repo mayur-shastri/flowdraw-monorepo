@@ -1,17 +1,19 @@
-name: Promote a verified FlowDraw release
+name: Promote or roll back a verified FlowDraw application
 on:
   workflow_dispatch:
     inputs:
-      web_image:
-        description: Verified frontend image digest reference
+      action:
+        description: Release operation
         required: true
-        type: string
-      api_image:
-        description: Verified backend image digest reference
+        type: choice
+        options: [promote, rollback]
+      service:
+        description: Compose service to update
         required: true
-        type: string
-      mcp_image:
-        description: Verified MCP image digest reference
+        type: choice
+        options: [web, api, mcp]
+      image:
+        description: Approved GHCR digest reference, or absent for first MCP rollback
         required: true
         type: string
 
@@ -26,17 +28,12 @@ jobs:
     environment: production
     runs-on: ubuntu-latest
     steps:
-      - name: Apply the pre-staged release
+      - name: Apply the staged configuration bundle
         uses: appleboy/ssh-action@v1
         env:
-          WEB_IMAGE: ${{ inputs.web_image }}
-          API_IMAGE: ${{ inputs.api_image }}
-          MCP_IMAGE: ${{ inputs.mcp_image }}
-          RELEASE_DIR: ${{ vars.FLOWDRAW_RELEASE_DIR }}
-          COMPOSE_PROJECT: ${{ vars.FLOWDRAW_COMPOSE_PROJECT }}
-          FLOWDRAW_ENV_FILE: ${{ vars.FLOWDRAW_ENV_FILE }}
-          SMOKE_ORIGIN: ${{ vars.FLOWDRAW_SMOKE_ORIGIN }}
-          SMOKE_HOST: ${{ vars.FLOWDRAW_SMOKE_HOST }}
+          ACTION: ${{ inputs.action }}
+          SERVICE: ${{ inputs.service }}
+          IMAGE: ${{ inputs.image }}
           RELEASE_SHA: ${{ github.sha }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
         with:
@@ -44,9 +41,12 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
-          envs: WEB_IMAGE,API_IMAGE,MCP_IMAGE,RELEASE_DIR,COMPOSE_PROJECT,FLOWDRAW_ENV_FILE,SMOKE_ORIGIN,SMOKE_HOST,RELEASE_SHA,REGISTRY_OWNER
+          envs: ACTION,SERVICE,IMAGE,RELEASE_SHA,REGISTRY_OWNER
           script: |
             set -eu
-            cd "$RELEASE_DIR"
-            test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
-            bash deploy/promote.sh
+            export FLOWDRAW_ROOT=/opt/flowdraw COMPOSE_PROJECT=flowdraw
+            export SMOKE_ORIGIN=http://127.0.0.1:8082 SMOKE_HOST=flowdraw.mayurshastri.xyz
+            cd "$FLOWDRAW_ROOT/releases/$RELEASE_SHA"
+            test "$(cat REVISION)" = "$RELEASE_SHA"
+            sha256sum --check SHA256SUMS
+            bash promote.sh "$ACTION" "$SERVICE" "$IMAGE"

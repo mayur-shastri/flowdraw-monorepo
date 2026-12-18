@@ -2,76 +2,133 @@
 set -euo pipefail
 umask 077
 
-: "${COMPOSE_PROJECT:?Set the inventoried production project}"
-: "${FLOWDRAW_ENV_FILE:?Set the absolute path to the existing runtime env file}"
-: "${SMOKE_ORIGIN:?Set the loopback web origin}"
-: "${SMOKE_HOST:?Set the web Caddy host}"
-: "${REGISTRY_OWNER:?Set the GHCR owner}"
-[[ "$COMPOSE_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
-[[ "$FLOWDRAW_ENV_FILE" = /* && -f "$FLOWDRAW_ENV_FILE" ]]
-[[ "$SMOKE_ORIGIN" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]
-[[ "$SMOKE_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+action=${1:?Use promote or rollback}
+service=${2:?Select web, api, or mcp}
+candidate=${3:?Supply an image digest or absent for MCP rollback}
+case "$action" in promote|rollback) ;; *) exit 2 ;; esac
+case "$service" in web|api|mcp) ;; *) exit 2 ;; esac
 
-owner=${REGISTRY_OWNER,,}
-digest_pattern='@sha256:[0-9a-f]{64}$'
-[[ "${WEB_IMAGE:-}" =~ ^ghcr\.io/$owner/flowdraw-frontend$digest_pattern ]]
-[[ "${API_IMAGE:-}" =~ ^ghcr\.io/$owner/flowdraw-backend$digest_pattern ]]
-[[ "${MCP_IMAGE:-}" =~ ^ghcr\.io/$owner/flowdraw-mcp$digest_pattern ]]
-export WEB_IMAGE API_IMAGE MCP_IMAGE
+root=${FLOWDRAW_ROOT:-/opt/flowdraw}
+project=${COMPOSE_PROJECT:-flowdraw}
+smoke_origin=${SMOKE_ORIGIN:-http://127.0.0.1:8082}
+smoke_host=${SMOKE_HOST:-flowdraw.mayurshastri.xyz}
+owner=${REGISTRY_OWNER:?Set the monorepo GHCR owner}
+owner=${owner,,}
+bundle=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+manifest="$root/release.env"
+[[ "$root" = /* && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+[[ "$owner" =~ ^[a-z0-9-]+$ && "$smoke_host" =~ ^[a-zA-Z0-9.-]+$ ]]
+[[ "$smoke_origin" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]
+[[ -f "$root/.env" && -f "$root/compose.yml" && -f "$manifest" ]]
 
-# Use a host-wide lock scoped to the existing runtime configuration directory.
-state_dir=$(dirname "$FLOWDRAW_ENV_FILE")/release-history
-mkdir -p "$state_dir"
-exec 9>"$state_dir/$COMPOSE_PROJECT.lock"
+is_app_image() {
+    local app=$1 image=$2 allow_legacy=$3 legacy
+    case "$app" in web) legacy=frontend ;; api) legacy=backend ;; mcp) legacy= ;; esac
+    local digest='@sha256:[a-f0-9]{64}$'
+    [[ "$image" =~ ^ghcr\.io/$owner/flowdraw-$app$digest ]] ||
+        [[ "$allow_legacy" == true && -n "$legacy" && "$image" =~ ^ghcr\.io/mayur-shastri/flowdraw-$legacy$digest ]]
+}
+
+if [[ "$candidate" == absent ]]; then
+    [[ "$action" == rollback && "$service" == mcp ]]
+elif [[ "$action" == rollback ]]; then
+    is_app_image "$service" "$candidate" true
+else
+    is_app_image "$service" "$candidate" false
+fi
+
+history="$root/release-history"
+mkdir -p -- "$history"
+exec 9>"$history/$project.lock"
 flock -n 9
-compose=(docker compose --project-name "$COMPOSE_PROJECT" --env-file "$FLOWDRAW_ENV_FILE"
-    -f deploy/compose.yml -f deploy/compose.ghcr.yml)
-"${compose[@]}" config --quiet
 
-receipt=$(mktemp "$state_dir/$COMPOSE_PROJECT.XXXXXX")
-for service in web api mcp db redis; do
-    container=$("${compose[@]}" ps -q "$service")
-    if [[ -z "$container" ]]; then
-        if [[ "$service" == mcp ]]; then
-            printf '%s absent\n' "$service" >> "$receipt"
-            continue
-        fi
-        printf 'Existing %s service is missing from the selected project\n' "$service" >&2
+# Parse only the three image keys. The release manifest is data, not shell code.
+WEB_IMAGE= API_IMAGE= MCP_IMAGE=
+declare -A seen=()
+while IFS='=' read -r key value || [[ -n "$key" ]]; do
+    case "$key" in
+        WEB_IMAGE|API_IMAGE|MCP_IMAGE) ;;
+        ''|\#*) continue ;;
+        *) printf 'Unknown key in release manifest\n' >&2; exit 2 ;;
+    esac
+    [[ ! -v seen[$key] ]]
+    seen[$key]=1
+    printf -v "$key" '%s' "$value"
+done < "$manifest"
+is_app_image web "$WEB_IMAGE" true
+is_app_image api "$API_IMAGE" true
+if [[ -n "$MCP_IMAGE" ]]; then is_app_image mcp "$MCP_IMAGE" false; fi
+
+export WEB_IMAGE API_IMAGE MCP_IMAGE
+export COMPOSE_IGNORE_ORPHANS=true COMPOSE_REMOVE_ORPHANS=false
+compose=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env"
+    -f "$root/compose.yml" -f "$bundle/compose.ghcr.yml")
+if [[ "$service" == mcp ]]; then compose+=(-f "$bundle/compose.mcp.yml"); fi
+
+# Confirm the live project exists without using the edge stack as a Compose input.
+base=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" -f "$root/compose.yml")
+for required in web api db redis; do
+    [[ -n $("${base[@]}" ps -q "$required") ]]
+done
+receipt=$(mktemp "$history/$project.$service.XXXXXX")
+cp -- "$manifest" "$receipt"
+printf 'Previous release manifest: %s\n' "$receipt"
+
+if [[ "$candidate" == absent ]]; then
+    container=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=mcp")
+    if [[ -n "$container" ]]; then
+        [[ "$container" =~ ^[a-f0-9]+$ ]]
+        docker stop "$container"
+    fi
+    MCP_IMAGE=
+else
+    case "$service" in web) WEB_IMAGE=$candidate ;; api) API_IMAGE=$candidate ;; mcp) MCP_IMAGE=$candidate ;; esac
+    "${compose[@]}" config --quiet
+    "${compose[@]}" pull "$service"
+    "${compose[@]}" up -d --no-deps --no-build --pull never "$service"
+
+    smoke() {
+        local container body
+        container=$("${compose[@]}" ps -q "$service") || return
+        [[ -n "$container" ]] || return
+        [[ $(docker inspect --format '{{.Image}}' "$container") == "$(docker image inspect --format '{{.Id}}' "$candidate")" ]] || return
+        case "$service" in
+            web)
+                body=$(curl -fsS --max-time 5 -H "Host: $smoke_host" "$smoke_origin/auth/callback") || return
+                grep -qi '<!doctype html>' <<< "$body" || return
+                if [[ "$candidate" != ghcr.io/mayur-shastri/flowdraw-frontend@* ]]; then
+                    [[ $(curl -sS --max-time 5 -H "Host: $smoke_host" -o /dev/null -w '%{http_code}' -X POST "$smoke_origin/mcp/diagram/generate") == 410 ]] || return
+                fi
+                ;;
+            api)
+                if [[ "$candidate" == ghcr.io/mayur-shastri/flowdraw-backend@* ]]; then
+                    docker exec "$container" wget -q -T 5 -O /dev/null http://127.0.0.1:5000/ || return
+                else
+                    docker exec "$container" wget -q -T 5 -O /dev/null http://127.0.0.1:5000/health/ready || return
+                fi
+                ;;
+            mcp)
+                docker exec "$container" node -e 'fetch("http://127.0.0.1:5001/diagram/generate",{method:"POST",signal:AbortSignal.timeout(5000)}).then(r=>{if(r.status!==410)throw Error("Expected 410");})'
+                return
+                ;;
+        esac
+        [[ $(curl -sS --max-time 5 -H "Host: $smoke_host" -o /dev/null -w '%{http_code}' "$smoke_origin/diagrams/get-diagrams") == 401 ]]
+    }
+
+    verified=false
+    for _ in {1..30}; do
+        if smoke; then verified=true; break; fi
+        sleep 2
+    done
+    if [[ "$verified" != true ]]; then
+        printf 'Verification failed. Previous manifest: %s\n' "$receipt" >&2
         exit 1
     fi
-    if [[ "$service" == db || "$service" == redis ]]; then continue; fi
-    image_id=$(docker inspect --format '{{.Image}}' "$container")
-    rollback_tag="flowdraw-rollback-$service:${receipt##*.}"
-    docker image tag "$image_id" "$rollback_tag"
-    printf '%s %s %s\n' "$service" "$image_id" "$rollback_tag" >> "$receipt"
-done
+fi
 
-"${compose[@]}" pull web api mcp
-"${compose[@]}" up -d --no-deps --no-build --pull never web api mcp
-
-for service in web api mcp; do
-    case "$service" in
-        web) image=$WEB_IMAGE ;;
-        api) image=$API_IMAGE ;;
-        mcp) image=$MCP_IMAGE ;;
-    esac
-    container=$("${compose[@]}" ps -q "$service")
-    [[ $(docker inspect --format '{{.Image}}' "$container") == $(docker image inspect --format '{{.Id}}' "$image") ]]
-done
-
-smoke() {
-    local headers=(-H "Host: $SMOKE_HOST")
-    curl -fsS --max-time 5 "${headers[@]}" "$SMOKE_ORIGIN/health/ready" | grep -Fq '"status":"ok"' &&
-        curl -fsS --max-time 5 "${headers[@]}" "$SMOKE_ORIGIN/auth/callback" | grep -qi '<!doctype html>' &&
-        [[ $(curl -sS --max-time 5 "${headers[@]}" -o /dev/null -w '%{http_code}' "$SMOKE_ORIGIN/diagrams/get-diagrams") == 401 ]] &&
-        [[ $(curl -sS --max-time 5 "${headers[@]}" -o /dev/null -w '%{http_code}' -X POST "$SMOKE_ORIGIN/mcp/diagram/generate") == 410 ]]
-}
-for _ in {1..30}; do
-    if smoke; then
-        printf 'Release verified. Previous image receipt: %s\n' "$receipt"
-        exit 0
-    fi
-    sleep 2
-done
-printf 'Readiness failed. Use the rehearsed rollback with receipt %s\n' "$receipt" >&2
-exit 1
+next=$(mktemp "$root/.release.XXXXXX")
+trap 'rm -f -- "$next"' EXIT
+printf 'WEB_IMAGE=%s\nAPI_IMAGE=%s\n' "$WEB_IMAGE" "$API_IMAGE" > "$next"
+if [[ -n "$MCP_IMAGE" ]]; then printf 'MCP_IMAGE=%s\n' "$MCP_IMAGE" >> "$next"; fi
+mv -- "$next" "$manifest"
+printf '%s verified for %s. Previous manifest: %s\n' "$action" "$service" "$receipt"

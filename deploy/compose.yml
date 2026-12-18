@@ -1,12 +1,4 @@
-# FlowDraw production stack (monorepo). Canonical copy lives in
-# deploy/compose.yml; the server copy at the compose dir is pulled from git
-# (see docs/CUTOVER.md), never hand-edited.
-#
-# Images: built locally (`--build`) or pulled from GHCR (see
-# deploy/compose.ghcr.yml). Only `web` publishes app ports; the edge proxy
-# terminates TLS (see deploy/edge/).
-#
-# Secrets: server-side deploy/.env (mode 600). Never baked into images.
+# Local and disposable rehearsal stack. Production uses its existing VPS Compose file.
 
 name: flowdraw
 
@@ -19,7 +11,7 @@ services:
         VITE_BACKEND_URL: ${VITE_BACKEND_URL:-https://flowdraw.mayurshastri.xyz}
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
-    image: flowdraw-frontend:${TAG:-latest}
+    image: flowdraw-web:${TAG:-latest}
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://flowdraw-web-1:80}
     ports:
@@ -29,14 +21,13 @@ services:
       - caddy_config:/config
     depends_on:
       - api
-      - mcp
     restart: unless-stopped
 
   api:
     build:
       context: ..
       dockerfile: deploy/docker/Dockerfile.backend
-    image: flowdraw-backend:${TAG:-latest}
+    image: flowdraw-api:${TAG:-latest}
     environment:
       PORT: 5000
       DATABASE_URL: postgres://flowdraw:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/flowdraw

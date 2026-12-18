@@ -19,10 +19,11 @@
 		reverse_proxy api:5000
 	}
 
-	# MCP diagram-generation proxy (same origin => no CORS issues).
+	handle /mcp/diagram/generate {
+		respond "Legacy diagram generation has been retired." 410
+	}
 	handle /mcp/* {
-		uri strip_prefix /mcp
-		reverse_proxy mcp:5001
+		respond 404
 	}
 
 	# Everything else is the SPA.

@@ -1,8 +1,6 @@
-# Set exact registry references, including @sha256 digests, before promotion.
+# Overlay on the VPS's existing compose.yml. Application images are the only overrides.
 services:
   web:
     image: ${WEB_IMAGE:?WEB_IMAGE is required}
   api:
     image: ${API_IMAGE:?API_IMAGE is required}
-  mcp:
-    image: ${MCP_IMAGE:?MCP_IMAGE is required}

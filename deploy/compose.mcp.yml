@@ -1,0 +1,7 @@
+# Optional addition. Load only for a release targeting mcp.
+services:
+  mcp:
+    image: ${MCP_IMAGE:?MCP_IMAGE is required}
+    environment:
+      PORT: 5001
+    restart: unless-stopped

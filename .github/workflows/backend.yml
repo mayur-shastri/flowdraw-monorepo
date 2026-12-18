@@ -21,24 +21,6 @@ on:
       - '.github/workflows/backend.yml'
   push:
     branches: [main]
-    paths:
-      - 'apps/backend/**'
-      - 'packages/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig.base.json'
-      - '.nvmrc'
-      - '.dockerignore'
-      - 'deploy/docker/Dockerfile.backend'
-      - 'deploy/compose*.yml'
-      - 'deploy/.env.example'
-      - 'deploy/promote.sh'
-      - '.github/workflows/promote.yml'
-      - 'deploy/edge/**'
-      - 'deploy/smoke-image.sh'
-      - '.github/workflows/check-app.yml'
-      - '.github/workflows/backend.yml'
 permissions:
   contents: read
   packages: write
@@ -47,5 +29,5 @@ jobs:
     uses: ./.github/workflows/check-app.yml
     with:
       app: backend
-      image: flowdraw-backend
+      image: flowdraw-api
     secrets: inherit

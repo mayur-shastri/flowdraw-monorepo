@@ -1,8 +1,8 @@
 # Phase 2A handoff
 
-The monorepo remains independent and local. The Phase 1 audit was accepted. Phase 2A incorporates the legacy cached-diagram fix, secures diagram reads, writes, invitations, signaling and TURN, and retires the public Gemini endpoint. The assistant shell and historical generator source remain available for future development.
+The monorepo remains independent and local. The Phase 1 audit and Phase 2A implementation were accepted. The focused follow-up uses the verified configuration-only VPS layout and keeps release selection separate from server secrets. Phase 2A incorporates the legacy cached-diagram fix, secures diagram reads, writes, invitations, signaling and TURN, and retires the public Gemini endpoint. The assistant shell and historical generator source remain available for future development.
 
-Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` with Node 22. CI defines isolated Docker runtime checks and digest publication. Production promotion is gated and awaits Phase 2D. See [cutover](docs/CUTOVER.md), [rollback](docs/ROLLBACK.md), and [Phase 2 designs](docs/PHASE-2-DESIGNS.md).
+Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` with Node 22. CI defines isolated Docker runtime checks and digest publication. Production promotion is gated and awaits Phase 2D. See [first push](docs/FIRST-PUSH.md), [cutover](docs/CUTOVER.md), [rollback](docs/ROLLBACK.md), and [Phase 2 designs](docs/PHASE-2-DESIGNS.md).
 
 ## Verification
 

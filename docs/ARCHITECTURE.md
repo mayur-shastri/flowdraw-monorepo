@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-The frontend is a React and Vite SPA served by application Caddy. Shared edge Caddy terminates TLS. The app Caddy proxies diagram, invitation, user, TURN, Socket.IO, and legacy MCP routes. Express uses Supabase bearer tokens and Postgres stores users, permissions, invitations, and opaque diagram snapshots. Owners and editors explicitly save snapshots. Readers can participate in presence and receive diagram edits.
+The frontend is a React and Vite SPA served by application Caddy. Shared edge Caddy terminates TLS. The app Caddy proxies diagram, invitation, user, TURN, and Socket.IO traffic. The frontend Caddy config responds with HTTP 410 for retired generation without an MCP upstream. Express uses Supabase bearer tokens and Postgres stores users, permissions, invitations, and opaque diagram snapshots. Owners and editors explicitly save snapshots. Readers can participate in presence and receive diagram edits.
 
 Socket.IO authenticates diagram membership and brokers WebRTC signaling. Redis is required for signaling room metadata. Browsers exchange diagram and cursor updates over WebRTC. The backend enforces stored access grants on reads and durable saves. Browser snapshots and peer updates can still conflict until the server-authoritative migration.
 

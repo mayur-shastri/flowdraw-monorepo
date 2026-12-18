@@ -21,24 +21,6 @@ on:
       - '.github/workflows/mcp.yml'
   push:
     branches: [main]
-    paths:
-      - 'apps/mcp/**'
-      - 'packages/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig.base.json'
-      - '.nvmrc'
-      - '.dockerignore'
-      - 'deploy/docker/Dockerfile.mcp'
-      - 'deploy/compose*.yml'
-      - 'deploy/.env.example'
-      - 'deploy/promote.sh'
-      - '.github/workflows/promote.yml'
-      - 'deploy/edge/**'
-      - 'deploy/smoke-image.sh'
-      - '.github/workflows/check-app.yml'
-      - '.github/workflows/mcp.yml'
 permissions:
   contents: read
   packages: write

@@ -21,4 +21,4 @@ For a local Compose stack, configure `deploy/.env`, build the images, and apply 
 
 - [Architecture](docs/ARCHITECTURE.md) and [Phase 2 designs](docs/PHASE-2-DESIGNS.md)
 - [Roadmap](ROADMAP.md) and [handoff](HANDOFF.md)
-- [Cutover](docs/CUTOVER.md) and [rollback](docs/ROLLBACK.md)
+- [First push](docs/FIRST-PUSH.md), [cutover](docs/CUTOVER.md) and [rollback](docs/ROLLBACK.md)

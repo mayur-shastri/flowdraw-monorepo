@@ -27,6 +27,7 @@ case "$app" in
         port=$(docker port "$name" 80/tcp | cut -d: -f2)
         wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/"
         curl -fsS --max-time 5 "http://127.0.0.1:$port/auth/callback" | grep -i '<!doctype html>'
+        [[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/mcp/diagram/generate") == 410 ]]
         ;;
     backend)
         docker network create "$name"
