@@ -9,7 +9,6 @@ import { useTranslateElements } from '../../hooks/useTranslateElements';
 import { useCanvasContext } from '../../contexts/CanvasContext/CanvasContext';
 import { defaultStyle } from '../../constants';
 import { Connection } from '../../types';
-import { flushSync } from 'react-dom';
 import { useWebRTC } from '../../hooks/useWebRTC';
 import { renderPeerStates } from '../../hooks/useRender/renderPeerStates';
 import PeerCursor from '../DrawingApp/PeerCursor/PeerCursor';
@@ -54,6 +53,9 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
   const {
     elements,
     setElements,
+    beginGesture,
+    endGesture,
+    cancelGesture,
     tool,
     setActiveTool,
     selectedElementIds,
@@ -94,7 +96,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     pin?: { anchor: Point; nx: number; ny: number };
   } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
-  const dragBackup = useRef<{ arrow: ArrowElement; connection: Connection } | null>(null);
 
   const { redrawCanvas } = useDrawOnCanvas(canvasRef, isDrawing, currentElement);
   const { updateCursor, checkResizeHandle, checkRotateHandle, findElementAtPosition } = useCursorUtils(canvasRef);
@@ -465,6 +466,8 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       setSelectedElementIds(hit && !hit.isDeleted ? [hit.id] : []);
       return;
     }
+    if (event.button !== 0) return;
+    beginGesture();
     setStartPoint(point);
     if (tool !== 'arrow') {
       setHoveredElement(null);
@@ -501,10 +504,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
           ? -1
           : findWaypointHandleAt(arrow.waypoints, point, 10 / scale);
         if (wpi >= 0) {
-          const conn = connections.find(c => c.id === (sel as ArrowElement).connectionId);
-          dragBackup.current = conn
-            ? { arrow: { ...(sel as ArrowElement) }, connection: { ...conn } }
-            : null;
           setWaypointDrag({ arrowId: sel.id, index: wpi });
           return;
         }
@@ -533,9 +532,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
           const a = path[seg];
           const b = path[seg + 1];
           const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-          dragBackup.current = conn
-            ? { arrow: { ...(sel as ArrowElement) }, connection: { ...conn } }
-            : null;
           setElements(prev =>
             prev.map(el =>
               el.id === arrow.id && el.type === 'arrow' ? { ...el, waypoints: wps } : el
@@ -564,7 +560,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
           const arrow = sel as ArrowElement;
           const conn = connections.find(c => c.id === arrow.connectionId);
           if (conn) {
-            dragBackup.current = { arrow: { ...arrow }, connection: { ...conn } };
             const detached = reassignEndpoint(arrow, conn, resizeDir, { point }, elements);
             setElements(prev =>
               applyShapePatches(
@@ -903,7 +898,14 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
 
   const handleMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canEdit) return;
+    try {
+      finishCanvasGesture(event);
+    } finally {
+      endGesture();
+    }
+  };
 
+  const finishCanvasGesture = (event: React.MouseEvent<HTMLCanvasElement>) => {
     // Endpoint reassignment commit: snap the dragged end, detach from the old
     // shape and attach to the new one (or free canvas). Single commit, so undo
     // restores the pre-drag attachment in one step.
@@ -931,11 +933,9 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
         setConnections(prev => prev.map(c => (c.id === nextConn.id ? nextConn : c)));
       }
       setEndpointDrag(null);
-      dragBackup.current = null;
     } else if (waypointDrag) {
       // Waypoint positions already tracked the pointer; nothing to snap.
       setWaypointDrag(null);
-      dragBackup.current = null;
     } else if (isDrawing && tool === 'arrow' && currentElement?.type === 'arrow') {
       // Commit release-exact geometry: the pointer may have moved since the
       // last mousemove render.
@@ -1004,16 +1004,15 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       // Attached connectors always commit.
       const attached = Boolean(newConnection.startElementId || newConnection.endElementId);
       if (!shouldCommitArrow(newArrow.startPoint, newArrow.endPoint, attached, 4 / scale)) {
+        setIsDrawing(false);
         setCurrentElement(null);
         setArrowStartPoint(null);
         setArrowEndPoint(null);
         return;
       }
 
-      flushSync(() => {
-        setElements(prev => [...prev, newArrow]);
-        setConnections(prev => [...prev, newConnection]);
-      });
+      setElements(prev => [...prev, newArrow]);
+      setConnections(prev => [...prev, newConnection]);
 
       setCurrentElement(null);
     } else if (!isEditingArrow && isDrawing && currentElement && tool !== 'selection') { //insert other types of new elements to elements array
@@ -1062,18 +1061,22 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       if (e.key !== 'Escape') return;
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
-      if (endpointDrag || waypointDrag) {
-        const backup = dragBackup.current;
-        if (backup) {
-          setElements(prev => prev.map(el => (el.id === backup.arrow.id ? backup.arrow : el)));
-          setConnections(prev => prev.map(c => (c.id === backup.connection.id ? backup.connection : c)));
-        }
+      if (endpointDrag || waypointDrag || isTranslating || isRotating || isResizing || (tool === 'eraser' && isDrawing)) {
+        cancelGesture();
         setEndpointDrag(null);
         setWaypointDrag(null);
-        dragBackup.current = null;
+        setIsTranslating(false);
+        setTranslationStartPositions({});
+        setIsRotating(false);
+        setRotationStartPoint(null);
+        setIsResizing(false);
+        setResizeDirection(null);
+        setOriginalElements([]);
+        setIsDrawing(false);
         return;
       }
       if (currentElement && (tool === 'arrow' || isDrawing)) {
+        cancelGesture();
         setCurrentElement(null);
         setIsDrawing(false);
         setArrowStartPoint(null);
@@ -1082,7 +1085,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentElement, tool, isDrawing, endpointDrag, waypointDrag]);
+  }, [currentElement, tool, isDrawing, endpointDrag, waypointDrag, isTranslating, isRotating, isResizing, cancelGesture, setTranslationStartPositions, setRotationStartPoint, setOriginalElements, setArrowStartPoint, setArrowEndPoint]);
 
   // Library placement: the sidebar dispatches `flowdraw:place-icon` with an
   // icon id and an optional world point (drop position). Click-to-place
@@ -1219,15 +1222,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       });
     }
   }, [elements, scale, panOffset, selectionBox, hoveredElement, arrowStartPoint, arrowEndPoint, tool]);
-
-  useEffect(() => {
-    setElements(prev =>
-      prev.map(el => ({
-        ...el,
-        isSelected: selectedElementIds.includes(el.id)
-      }))
-    );
-  }, [selectedElementIds]);
 
   useEffect(() => {
     if (selectedElementIds.length === 1) {

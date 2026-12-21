@@ -11,7 +11,7 @@ import { buildContextRefs, mergeContextRefs } from "../assistant/contextRefs";
 import type { AssistantContextRef } from "../assistant/types";
 import Toolbar from "../components/Toolbar/Toolbar";
 import ZoomPanel from "../components/ZoomPanel";
-import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
+import { getItemLocalStorage } from "../utils/localStorage";
 import { normalizeConnection, normalizeElement } from "../utils/legacyNormalize";
 import { diagramRequestTimeout, getSessionForLoad, readDiagramArrays } from "../utils/diagramLoading";
 import { useDiagramContext } from "../contexts/DiagramContext/DiagramContext";
@@ -32,6 +32,7 @@ import {
     saveLayout,
 } from "../editor/layout";
 import type { SidePanelId } from "../editor/layout";
+import { useDiagramHistory } from "../hooks/useDiagramHistory";
 import { useDiagramSave } from "../hooks/useDiagramSave";
 import { useAppearance } from "../utils/appearance";
 import { workspaceApi, workspaceError } from "../utils/workspaceApi";
@@ -47,17 +48,8 @@ import { alignElements, distributeElements, moveWithFrames } from "../utils/diag
 // 2. Fix webrtc bugs
 // 3. Fix arrow stuff
 
-function areEqual(a: DrawElement[], b: DrawElement[]) {
-    return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function areConnectionsEqual(a: Connection[], b: Connection[]) {
-    return JSON.stringify(a) === JSON.stringify(b);
-}
-
 function DrawingApp() {
 
-    type Snapshot = { elements: DrawElement[]; connections: Connection[] };
     const { currentDiagramId } = useDiagramContext();
     const navigate = useNavigate();
 
@@ -83,8 +75,11 @@ function DrawingApp() {
             : [];
     };
 
-    const [elements, setElements] = useState<DrawElement[]>([]);
-    const [connections, setConnections] = useState<Connection[]>([]);
+    const {
+        elements, connections, setElements, setConnections,
+        undoStack, redoStack, handleUndo, handleRedo, resetHistory,
+        setElementsWithUndo, setConnectionsWithUndo, beginGesture, endGesture, cancelGesture,
+    } = useDiagramHistory(currentDiagramId);
     const [libraryOpen, setLibraryOpen] = useState(false);
 
     // Editor shell state: panel layout persists across reloads; canvas
@@ -101,9 +96,6 @@ function DrawingApp() {
     const [slashPos, setSlashPos] = useState<{ x: number; y: number } | null>(null);
     const cursorRef = useRef({ x: 0, y: 0 });
     const { save: saveDiagram, saving: savingDiagram } = useDiagramSave();
-
-    const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
-    const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
 
     const [diagramTitle, setDiagramTitle] = useState<string | null>(null);
 
@@ -136,114 +128,6 @@ function DrawingApp() {
         style: ElementStyle;
     } | null>(null);
 
-    const pushToUndoStack = useCallback((prevElements: DrawElement[], prevConnections: Connection[]) => {
-        setUndoStack(stack => {
-            const newStack = stack.length >= 50 ? stack.slice(1) : stack;
-            return [...newStack, { elements: prevElements, connections: prevConnections }];
-        });
-        setRedoStack([]);
-    }, []);
-
-    const setElementsWithUndo = useCallback((updater: (prev: DrawElement[]) => DrawElement[]) => {
-        setElements(prev => {
-            const updated = updater(prev);
-
-            const enriched = updated.map(el => {
-                const prevEl = prev.find(p => p.id === el.id);
-                if (!prevEl) {
-                    // New element
-                    return {
-                        ...el,
-                        version: Date.now(),
-                        versionNonce: Math.random(),
-                        isDeleted: el.isDeleted ?? false,
-                    };
-                }
-
-                const changed = JSON.stringify(prevEl) !== JSON.stringify(el);
-                if (!changed) return el;
-
-                return {
-                    ...el,
-                    version: Date.now(),
-                    versionNonce: Math.random(),
-                    isDeleted: el.isDeleted ?? false,
-                };
-            });
-
-            // Detect deleted elements (present in prev, but not in updated)
-            const deleted = prev.filter(p => !updated.find(u => u.id === p.id)).map(deletedEl => ({
-                ...deletedEl,
-                version: Date.now(),
-                versionNonce: Math.random(),
-                isDeleted: true,
-            }));
-
-            const finalElements = [...enriched, ...deleted];
-
-            if (!areEqual(prev, finalElements)) {
-                pushToUndoStack(prev, connections);
-                if (currentDiagramId) {
-                    setItemLocalStorage(`${currentDiagramId}_elements`, finalElements);
-                } else {
-                    navigate('/dashboard');
-                    return prev;
-                }
-            }
-
-            return finalElements;
-        });
-    }, [connections, currentDiagramId, navigate, pushToUndoStack]);
-
-    const setConnectionsWithUndo = useCallback((updater: (prev: Connection[]) => Connection[]) => {
-        setConnections(prev => {
-            const updated = updater(prev);
-
-            const enriched = updated.map(conn => {
-                const prevConn = prev.find(p => p.id === conn.id);
-                if (!prevConn) {
-                    return {
-                        ...conn,
-                        version: Date.now(),
-                        versionNonce: Math.random(),
-                        isDeleted: conn.isDeleted ?? false
-                    };
-                }
-
-                const changed = JSON.stringify(prevConn) !== JSON.stringify(conn);
-                if (!changed) return conn;
-
-                return {
-                    ...conn,
-                    version: Date.now(),
-                    versionNonce: Math.random(),
-                    isDeleted: conn.isDeleted ?? false
-                };
-            });
-
-            const deleted = prev.filter(p => !updated.find(u => u.id === p.id)).map(deletedConn => ({
-                ...deletedConn,
-                version: Date.now(),
-                versionNonce: Math.random(),
-                isDeleted: true,
-            }));
-
-            const finalConnections = [...enriched, ...deleted];
-
-            if (!areConnectionsEqual(prev, finalConnections)) {
-                pushToUndoStack(elements, prev);
-                if (currentDiagramId) {
-                    setItemLocalStorage(`${currentDiagramId}_connections`, finalConnections);
-                } else {
-                    navigate('/dashboard');
-                    return prev;
-                }
-            }
-
-            return finalConnections;
-        });
-    }, [elements, currentDiagramId, navigate, pushToUndoStack]);
-
     const {
         selectedElements,
         deleteSelectedElements,
@@ -257,28 +141,6 @@ function DrawingApp() {
         connections,
         setConnectionsWithUndo
     });
-
-    const handleUndo = useCallback(() => {
-        setUndoStack(prev => {
-            if (prev.length === 0) return prev;
-            const last = prev[prev.length - 1];
-            setRedoStack(stack => [...stack, { elements, connections }]);
-            setElements(last.elements);
-            setConnections(last.connections);
-            return prev.slice(0, -1);
-        });
-    }, [elements, connections]);
-
-    const handleRedo = useCallback(() => {
-        setRedoStack(prev => {
-            if (prev.length === 0) return prev;
-            const last = prev[prev.length - 1];
-            setUndoStack(stack => [...stack, { elements, connections }]);
-            setElements(last.elements);
-            setConnections(last.connections);
-            return prev.slice(0, -1);
-        });
-    }, [elements, connections]);
 
     const handleTextEdit = useCallback((element: DrawElement) => {
         setEditingText({
@@ -616,11 +478,12 @@ function DrawingApp() {
         setAccessLevel(null);
         setLoading(true);
         setLoadIssue(null);
+        resetHistory();
         setElements(cachedElements);
         setConnections(cachedConnections);
         void getDiagramFromDatabase();
         return () => controller.abort();
-    }, [currentDiagramId, loadAttempt, navigate]);
+    }, [currentDiagramId, loadAttempt, navigate, resetHistory, setElements, setConnections]);
 
     useEffect(() => {
         const trackCursor = (e: MouseEvent) => {
@@ -701,6 +564,9 @@ function DrawingApp() {
                 value={{
                     elements,
                     setElements: setElementsWithUndo,
+                    beginGesture,
+                    endGesture,
+                    cancelGesture,
                     tool: activeTool,
                     setActiveTool,
                     selectedElementIds,

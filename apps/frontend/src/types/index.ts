@@ -139,6 +139,9 @@ export type ResizeHandle = 'top-left' | 'top' | 'top-right' | 'left' | 'right' |
 export interface CanvasProps {
   elements: DrawElement[];
   setElements: (updater: (prev: DrawElement[]) => DrawElement[]) => void;
+  beginGesture: () => void;
+  endGesture: () => void;
+  cancelGesture: () => void;
   tool: ElementType;
   setActiveTool: (tool: ElementType) => void;
   selectedElementIds: string[];
