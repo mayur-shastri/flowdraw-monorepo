@@ -4,7 +4,8 @@
 | --- | --- | --- |
 | 1 | Audit the monorepo and the legacy applications | Complete and accepted |
 | 2A | Stabilize authorization, packaging, CI, and release preparation | Implemented locally. Verification and release blockers are recorded in [HANDOFF.md](HANDOFF.md) |
-| 2B | Consolidate the shared diagram domain and compatible serialization | Planned after 2A. See [Phase 2 designs](docs/PHASE-2-DESIGNS.md) |
+| 2A.1 | Redesign the product shell and complete account and workspace workflows | Implementation on a dedicated branch. Hosted authentication is a release gate. See [Phase 2A.1](docs/PHASE-2A1.md) |
+| 2B | Consolidate the shared diagram domain and compatible serialization | Planned after 2A.1. See [Phase 2 designs](docs/PHASE-2-DESIGNS.md) |
 | 2C | Replace WebRTC editing with authoritative Socket.IO and Redis state | Planned after the relevant 2B operations are available |
 | 2D | Verify the approved production target and migrate by digest | Requires a release decision, completed rehearsal, and explicit approval. The selected release determines whether it includes 2C |
 | 3 | Deliver the embedded harness, reusable MCP tools, and replaceable baseline memory | Depends on shared domain and mutation interfaces. Production agent commits depend on 2C |
