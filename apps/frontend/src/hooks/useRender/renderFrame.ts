@@ -27,7 +27,7 @@ export const FRAME_TITLE_HEIGHT = 24;
  * with a title tab. Members are separate elements; only the frame chrome
  * renders here. The title is the element's editable `text`.
  */
-export const renderFrame = (ctx: CanvasRenderingContext2D, element: FrameElement) => {
+export const renderFrame = (ctx: CanvasRenderingContext2D, element: FrameElement, titleColor = "#ffffff") => {
   const { x, y, width, height, style, text } = element;
   if (width <= 0 || height <= 0) return;
 
@@ -63,7 +63,7 @@ export const renderFrame = (ctx: CanvasRenderingContext2D, element: FrameElement
   ctx.beginPath();
   roundedRectPath(ctx, x + 8, y - tabH / 2, tabW, tabH, tabH / 2);
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = titleColor;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(title, x + 8 + tabW / 2, y + 1, tabW - 4);

@@ -18,8 +18,20 @@ interface Props {
   connections: Connection[];
 }
 
-function drawElement(ctx: CanvasRenderingContext2D, element: DrawElement, snapshot: Props) {
+function drawElement(ctx: CanvasRenderingContext2D, original: DrawElement, snapshot: Props, ink: string, paper: string) {
+  const element = ink ? {
+    ...original,
+    style: {
+      ...original.style,
+      strokeColor: ink,
+      backgroundColor: original.type === "arrow" ? paper : original.style.backgroundColor,
+    },
+  } : original;
   const { style, x, y, width, height, angle } = element;
+  // Filled shapes retain their authored text contrast. On transparent shapes
+  // the preview ink also supplies the caption color.
+  const label = style.fillStyle === "solid" && style.backgroundColor && style.backgroundColor !== "transparent"
+    ? original : element;
   ctx.save();
   ctx.strokeStyle = style.strokeColor;
   ctx.fillStyle = style.backgroundColor;
@@ -32,14 +44,14 @@ function drawElement(ctx: CanvasRenderingContext2D, element: DrawElement, snapsh
   }
   switch (element.type) {
     case "arrow": renderArrow(ctx, element, snapshot.connections, snapshot.elements); break;
-    case "frame": renderFrame(ctx, element); break;
+    case "frame": renderFrame(ctx, element, ink ? paper : undefined); break;
     case "freedraw": renderFreedraw(ctx, element); break;
     case "icon": renderIcon(ctx, element); break;
     case "line": renderLine(ctx, element); break;
-    case "rectangle": renderRectangle(ctx, element); renderCenteredText(ctx, element); break;
-    case "ellipse": renderEllipse(ctx, element); renderCenteredText(ctx, element); break;
-    case "diamond": renderDiamond(ctx, element); renderCenteredText(ctx, element); break;
-    case "rhombus": renderRhombus(ctx, element); renderCenteredText(ctx, element); break;
+    case "rectangle": renderRectangle(ctx, element); renderCenteredText(ctx, label); break;
+    case "ellipse": renderEllipse(ctx, element); renderCenteredText(ctx, label); break;
+    case "diamond": renderDiamond(ctx, element); renderCenteredText(ctx, label); break;
+    case "rhombus": renderRhombus(ctx, element); renderCenteredText(ctx, label); break;
     case "text": renderCenteredText(ctx, element); break;
   }
   ctx.restore();
@@ -70,7 +82,10 @@ export default function CanvasPreview({ elements, connections }: Props) {
       if (!fit) return;
       ctx.translate(fit.x, fit.y);
       ctx.scale(fit.scale, fit.scale);
-      for (const element of liveElements) drawElement(ctx, element, snapshot);
+      const style = getComputedStyle(canvas);
+      const ink = style.getPropertyValue("--fd-preview-ink").trim();
+      const paper = style.backgroundColor;
+      for (const element of liveElements) drawElement(ctx, element, snapshot, ink, paper);
     };
     const schedule = () => {
       if (frame === undefined) frame = requestAnimationFrame(repaint);
@@ -78,10 +93,13 @@ export default function CanvasPreview({ elements, connections }: Props) {
     const unsubscribe = subscribeIconLoads(schedule);
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
+    const themeObserver = new MutationObserver(schedule);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     schedule();
     return () => {
       unsubscribe();
       observer.disconnect();
+      themeObserver.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
   }, [elements, connections]);

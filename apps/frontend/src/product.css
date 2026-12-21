@@ -101,6 +101,7 @@
 .fd-doc-link { display: block; border-radius: inherit; }
 .fd-doc-preview { position: relative; height: 116px; display: grid; place-items: center; background: var(--subtle); color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; overflow: hidden; }
 .fd-doc-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: #fff; }
+.dark .fd-doc-canvas { --fd-preview-ink: #fff; background: #141414; }
 .fd-doc-meta { display: grid; gap: 3px; min-height: 61px; padding: 10px 82px 10px 12px; }
 .fd-doc-meta strong { overflow-wrap: anywhere; }
 .fd-doc-meta span { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; }
