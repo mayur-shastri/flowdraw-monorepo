@@ -88,6 +88,16 @@ export function moveWithFrames(
         waypoints: el.waypoints?.map(shift),
       };
     }
+    if (el.type === "line") {
+      const shift = (point: Point): Point => ({ x: point.x + d.x, y: point.y + d.y });
+      return {
+        ...el,
+        x: el.x + d.x,
+        y: el.y + d.y,
+        startPoint: shift(el.startPoint),
+        endPoint: shift(el.endPoint),
+      };
+    }
     if (el.type === "freedraw" && el.points) {
       return {
         ...el,

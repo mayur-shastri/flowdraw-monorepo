@@ -14,7 +14,7 @@ import { renderCenteredText, renderText } from "./renderText";
 
 export const useRender = () => {
 
-    const { elements, connections } = useCanvasContext();
+    const { elements, connections, selectedElementIds } = useCanvasContext();
 
     const renderElement = (
         ctx: CanvasRenderingContext2D,
@@ -22,7 +22,8 @@ export const useRender = () => {
         multiSelectionFlag: boolean) => {
         // If element is marked for lazy deletion, dont render it
         if(element.isDeleted) return;
-        const { style, isSelected } = element;
+        const { style } = element;
+        const isSelected = element.type === 'selection-outline' || selectedElementIds.includes(element.id);
 
         ctx.strokeStyle = style.strokeColor;
         ctx.fillStyle = style.backgroundColor;

@@ -1,10 +1,9 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { ArrowElement, DrawElement, ElementType, IconElement, LineElement, Point, ResizeDirection, TextElement } from '../../types';
 import { calculateClosestBoundaryPoint, generateId } from '../../utils/helpers';
 import { useDrawOnCanvas } from '../../hooks/useDrawOnCanvas';
 import { useCursorUtils } from '../../hooks/useCursorUtils';
 import { useRotateAndResizeElements } from '../../hooks/useRotateAndResizeElements';
-import { TranslatingStartState } from '../../types';
 import { useTranslateElements } from '../../hooks/useTranslateElements';
 import { useCanvasContext } from '../../contexts/CanvasContext/CanvasContext';
 import { defaultStyle } from '../../constants';
@@ -42,13 +41,14 @@ import ContextMenu, { MENU_DIVIDER, type ContextMenuItem } from '../ContextMenu'
 
 type CanvasProps = {
   canEdit: boolean;
+  isPanning: boolean;
   peerCanEditRef: React.MutableRefObject<Record<string, boolean>>;
   channelVersion: number;
   setPeerElements: React.Dispatch<React.SetStateAction<DrawElement[]>>;
   setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
 };
 
-const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }) => {
+const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }) => {
 
   const {
     elements,
@@ -86,7 +86,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
   const [startPoint, setStartPoint] = useState<Point>({ x: 0, y: 0 });
   const [currentElement, setCurrentElement] = useState<DrawElement | null>(null);
   const [resizeDirection, setResizeDirection] = useState<ResizeDirection>(null);
-  const [isEditingArrow, setIsEditingArrow] = useState(false);
   // Slice 4: endpoint / waypoint reassignment drags on the selected arrow.
   const [endpointDrag, setEndpointDrag] = useState<{ arrowId: string; which: ArrowEnd } | null>(null);
   const [waypointDrag, setWaypointDrag] = useState<{
@@ -100,7 +99,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
   const { redrawCanvas } = useDrawOnCanvas(canvasRef, isDrawing, currentElement);
   const { updateCursor, checkResizeHandle, checkRotateHandle, findElementAtPosition } = useCursorUtils(canvasRef);
   const { resizeElements, rotateElements, setOriginalElements, setRotationStartPoint } = useRotateAndResizeElements();
-  const { translateElements, setTranslationStartPositions } = useTranslateElements();
+  const { translateElements, setTranslationStartElements } = useTranslateElements();
 
   const { peerStates, setMyState } = useWebRTC({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
 
@@ -460,13 +459,13 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
   };
 
   const handleMouseDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0 || isPanning) return;
     const point = getCoordinates(event);
     if (!canEdit) {
       const hit = findElementAtPosition(point);
       setSelectedElementIds(hit && !hit.isDeleted ? [hit.id] : []);
       return;
     }
-    if (event.button !== 0) return;
     beginGesture();
     setStartPoint(point);
     if (tool !== 'arrow') {
@@ -480,7 +479,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       return;
     }
 
-    const isMouseOnRotationHandle = checkRotateHandle(point);
+    const isMouseOnRotationHandle = tool === 'selection' && checkRotateHandle(point);
     if (selectedElementIds.length > 0 && isMouseOnRotationHandle) {
       setIsRotating(true);
       setRotationStartPoint(point);
@@ -547,7 +546,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       }
     }
 
-    const resizeDir = checkResizeHandle(point);
+    const resizeDir = tool === 'selection' ? checkResizeHandle(point) : null;
     if (resizeDir && selectedElementIds.length > 0) {
       // Arrow endpoint grabs reassign the connector (detach / reattach with
       // snap) instead of resizing stored geometry in place. One end moves;
@@ -596,32 +595,10 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     }
 
     const clickedElement = findElementAtPosition(point);
-    if (selectedElementIds.length > 0 && clickedElement && selectedElementIds.includes(clickedElement.id)) {
+    if (tool === 'selection' && !event.shiftKey && clickedElement && selectedElementIds.includes(clickedElement.id)) {
       setIsTranslating(true);
 
-      if (clickedElement && !clickedElement.isDeleted) {
-        if (event.shiftKey) {
-          setSelectedElementIds(prev =>
-            prev.includes(clickedElement.id)
-              ? prev.filter(id => id !== clickedElement.id)
-              : [...prev, clickedElement.id]
-          );
-        }
-      }
-
-      const positions: Record<string, TranslatingStartState> = {};
-      elements.forEach(el => {
-        if (selectedElementIds.includes(el.id)) {
-          positions[el.id] = { x: el.x, y: el.y };
-          if (el.type === 'arrow' || el.type === 'line') {
-            positions[el.id] = { ...positions[el.id], startPoint: el.startPoint, endPoint: el.endPoint };
-          }
-          else if (el.type === 'freedraw') {
-            positions[el.id] = { ...positions[el.id], points: el.points };
-          }
-        }
-      });
-      setTranslationStartPositions(positions);
+      setTranslationStartElements(elements);
       return;
     }
 
@@ -680,7 +657,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     const deltaX = currentPoint.x - startPoint.x;
     const deltaY = currentPoint.y - startPoint.y;
 
-    if (tool === 'arrow' || isEditingArrow) {
+    if (tool === 'arrow') {
       const elementUnderCursor = findElementAtPosition(currentPoint);
       if (!isDrawing) {
         if (elementUnderCursor) {
@@ -719,13 +696,11 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
 
     if (isRotating) {
       rotateElements(currentPoint);
-      redrawCanvas();
       return;
     }
 
     if (isResizing && resizeDirection) {
       resizeElements(resizeDirection, startPoint, currentPoint);
-      redrawCanvas();
       return;
     }
 
@@ -741,7 +716,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
             : { ...el, endPoint: { ...currentPoint } };
         })
       );
-      redrawCanvas();
       return;
     }
 
@@ -765,13 +739,11 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
           return { ...el, waypoints: wps };
         })
       );
-      redrawCanvas();
       return;
     }
 
     if (isTranslating) {
       translateElements(deltaX, deltaY);
-      redrawCanvas();
       return;
     }
 
@@ -781,29 +753,13 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     }
 
     if (tool === 'eraser' && isDrawing) {
-      let elementsChanged = false;
-
-      // Check all elements for intersection with eraser
-      setElements(prevElements => {
-        return prevElements.map(element => {
-          // For other elements, check if current point is inside the element
-          if (
-            currentPoint.x >= element.x &&
-            currentPoint.x <= element.x + element.width &&
-            currentPoint.y >= element.y &&
-            currentPoint.y <= element.y + element.height
-          ) {
-            elementsChanged = true;
-            return { ...element, isMarkedForDeletion: true };
-          }
-
-          return element;
-        });
-      });
-
-      if (elementsChanged) {
-        redrawCanvas();
-      }
+      setElements(prev => prev.map(element => (
+        !element.isDeleted && !element.isMarkedForDeletion &&
+        currentPoint.x >= element.x && currentPoint.x <= element.x + element.width &&
+        currentPoint.y >= element.y && currentPoint.y <= element.y + element.height
+          ? { ...element, isMarkedForDeletion: true }
+          : element
+      )));
       return;
     }
 
@@ -818,12 +774,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       setCurrentElement(updatedElement);
     }
 
-    redrawCanvas();
-    drawCurrentElement(currentElement, canvasRef, panOffset, scale, selectedElementIds, {
-      elements,
-      start: arrowStartPoint,
-      end: arrowEndPoint,
-    });
   };
 
   const updateElement = (element: DrawElement, currentPoint: Point, startPoint: Point): DrawElement => {
@@ -847,16 +797,10 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       case 'ellipse':
       case 'diamond':
       case 'rhombus':
-        updated.width = currentPoint.x - startPoint.x;
-        updated.height = currentPoint.y - startPoint.y;
-        if (updated.width < 0) {
-          updated.x = currentPoint.x;
-          updated.width = Math.abs(updated.width);
-        }
-        if (updated.height < 0) {
-          updated.y = currentPoint.y;
-          updated.height = Math.abs(updated.height);
-        }
+        updated.x = Math.min(startPoint.x, currentPoint.x);
+        updated.y = Math.min(startPoint.y, currentPoint.y);
+        updated.width = Math.abs(currentPoint.x - startPoint.x);
+        updated.height = Math.abs(currentPoint.y - startPoint.y);
         break;
 
       case 'arrow':
@@ -1015,11 +959,15 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       setConnections(prev => [...prev, newConnection]);
 
       setCurrentElement(null);
-    } else if (!isEditingArrow && isDrawing && currentElement && tool !== 'selection') { //insert other types of new elements to elements array
-      setElements(prev => [...prev, currentElement]);
+    } else if (isDrawing && currentElement && tool !== 'selection') {
+      const completed = updateElement(currentElement, getCoordinates(event), startPoint);
+      const hasGeometry = completed.type === 'text' ||
+        (completed.type === 'line' || completed.type === 'freedraw'
+          ? completed.width > 0 || completed.height > 0
+          : completed.width > 0 && completed.height > 0);
+      if (hasGeometry) setElements(prev => [...prev, completed]);
     }
 
-    setIsEditingArrow(false);
     setHoveredElement(null);
 
     if (tool === 'eraser' && isDrawing) {
@@ -1033,12 +981,15 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       setRotationStartPoint(null);
     }
     if (isResizing) {
+      if (resizeDirection) resizeElements(resizeDirection, startPoint, getCoordinates(event));
       setIsResizing(false);
       setResizeDirection(null);
       setOriginalElements([]);
     } else if (isTranslating) {
+      const point = getCoordinates(event);
+      translateElements(point.x - startPoint.x, point.y - startPoint.y);
       setIsTranslating(false);
-      setTranslationStartPositions({});
+      setTranslationStartElements([]);
     } else if (isDrawing) {
       if (tool === 'selection' && selectionBox?.isActive) {
         const selectedElements = findElementsInSelectionBox();
@@ -1066,7 +1017,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
         setEndpointDrag(null);
         setWaypointDrag(null);
         setIsTranslating(false);
-        setTranslationStartPositions({});
+        setTranslationStartElements([]);
         setIsRotating(false);
         setRotationStartPoint(null);
         setIsResizing(false);
@@ -1085,7 +1036,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentElement, tool, isDrawing, endpointDrag, waypointDrag, isTranslating, isRotating, isResizing, cancelGesture, setTranslationStartPositions, setRotationStartPoint, setOriginalElements, setArrowStartPoint, setArrowEndPoint]);
+  }, [currentElement, tool, isDrawing, endpointDrag, waypointDrag, isTranslating, isRotating, isResizing, cancelGesture, setTranslationStartElements, setRotationStartPoint, setOriginalElements, setArrowStartPoint, setArrowEndPoint]);
 
   // Library placement: the sidebar dispatches `flowdraw:place-icon` with an
   // icon id and an optional world point (drop position). Click-to-place
@@ -1138,8 +1089,25 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     });
   };
 
+  const repaint = useRef(() => {});
+  useLayoutEffect(() => {
+    repaint.current = () => {
+      redrawCanvas();
+      if (isDrawing) {
+        drawCurrentElement(currentElement, canvasRef, panOffset, scale, selectedElementIds, {
+          elements,
+          start: arrowStartPoint,
+          end: arrowEndPoint,
+        });
+      }
+    };
+  });
+  useLayoutEffect(() => {
+    repaint.current();
+  }, [elements, connections, scale, panOffset, selectionBox, hoveredElement, arrowStartPoint,
+    arrowEndPoint, tool, selectedElementIds, currentElement, isDrawing]);
   // Glyphs decode asynchronously; repaint as each one becomes paintable.
-  useEffect(() => subscribeIconLoads(() => redrawCanvas()), [redrawCanvas]);
+  useEffect(() => subscribeIconLoads(() => repaint.current()), []);
 
   // Fit-to-content: scale and center the whole diagram in the viewport.
   useEffect(() => {
@@ -1180,9 +1148,10 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     const resizeCanvas = () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      canvas.width = canvas.offsetWidth;
-      canvas.height = canvas.offsetHeight;
-      redrawCanvas();
+      const { offsetWidth, offsetHeight } = canvas;
+      if (canvas.width !== offsetWidth) canvas.width = offsetWidth;
+      if (canvas.height !== offsetHeight) canvas.height = offsetHeight;
+      repaint.current();
     };
 
     window.addEventListener('resize', resizeCanvas);
@@ -1211,30 +1180,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
     peerStateRenderer();
 
   }, [peerStates]);
-
-  useEffect(() => {
-    redrawCanvas();
-    if (arrowStartPoint && arrowEndPoint) {
-      drawCurrentElement(currentElement, canvasRef, panOffset, scale, selectedElementIds, {
-        elements,
-        start: arrowStartPoint,
-        end: arrowEndPoint,
-      });
-    }
-  }, [elements, scale, panOffset, selectionBox, hoveredElement, arrowStartPoint, arrowEndPoint, tool]);
-
-  useEffect(() => {
-    if (selectedElementIds.length === 1) {
-      const element = elements.find(el => el.id === selectedElementIds[0]);
-      if (element && element.type === 'arrow') {
-        setIsEditingArrow(true);
-      }
-    }
-  }, [selectedElementIds]);
-
-  // useEffect(()=>{
-  //   console.log({elements, connections});
-  // }, [elements, connections]);
 
   return (
     <>

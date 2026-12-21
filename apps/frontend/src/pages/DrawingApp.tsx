@@ -687,7 +687,7 @@ function DrawingApp() {
                         )}
                         <div className="relative min-w-0 flex-1 bg-white">
                             <Canvas canEdit={canEdit} peerCanEditRef={peerCanEditRef} channelVersion={channelVersion}
-                                setPeerElements={setElements} setPeerConnections={setConnections} />
+                                isPanning={isPanning} setPeerElements={setElements} setPeerConnections={setConnections} />
                             <LibraryFlyout
                                 open={canEdit && libraryOpen}
                                 pinned={layout.libraryPinned}

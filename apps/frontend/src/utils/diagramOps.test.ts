@@ -247,6 +247,23 @@ describe("frames", () => {
     expect(arr.startPoint).toEqual({ x: 15, y: 15 });
     expect(arr.waypoints).toEqual([{ x: 35, y: 45 }]);
   });
+
+  it("moves both endpoints of a line with its frame", () => {
+    const frame: DrawElement = { ...rect("f", 0, 0), type: "frame", children: ["line"] };
+    const line: DrawElement = {
+      ...rect("line", 10, 20, 30, 0),
+      type: "line",
+      startPoint: { x: 10, y: 20 },
+      endPoint: { x: 40, y: 20 },
+    };
+    const next = moveWithFrames([frame, line], new Map([["f", { x: 15, y: -5 }]]));
+    expect(next[1]).toMatchObject({
+      x: 25,
+      y: 15,
+      startPoint: { x: 25, y: 15 },
+      endPoint: { x: 55, y: 15 },
+    });
+  });
 });
 
 describe("remapImportIds", () => {
