@@ -1,4 +1,6 @@
 name: Release FlowDraw
+# Changes to this workflow make both app builds eligible. Include it in a
+# release retry when a prior push failed validation before either app deployed.
 on:
   push:
     branches: [main]

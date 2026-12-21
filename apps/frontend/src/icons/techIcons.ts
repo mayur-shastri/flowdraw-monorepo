@@ -61,7 +61,9 @@ const raw = (file: string): string => {
   const key = `../assets/tech-icons/${file}.svg`;
   const svg = modules[key];
   if (!svg) throw new Error(`Tech icon SVG missing: ${file}`);
-  return svg;
+  // The standalone export embeds some icons as encoded SVG. Normalize the
+  // source first so checkout line endings cannot change the generated file.
+  return svg.replace(/\r\n/g, "\n");
 };
 
 interface DefInput {
