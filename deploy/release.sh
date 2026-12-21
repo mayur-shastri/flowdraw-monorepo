@@ -14,6 +14,7 @@ case "$service" in web|api) ;; *) fail 'Select web or api' ;; esac
 [[ "$order" =~ ^[1-9][0-9]{0,9}$ ]] || fail 'Expected the ancestor count of the main commit'
 if [[ "$action" == deploy ]]; then
     [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail 'Expected a full application Git SHA'
+    [[ "${SCHEMA_REVISION:-}" =~ ^[0-9a-f]{40}$ ]] || fail 'Expected the migration tree revision'
 fi
 
 root=${FLOWDRAW_ROOT:-/opt/flowdraw}
@@ -38,7 +39,7 @@ read_manifest() {
     local key value
     while IFS='=' read -r key value || [[ -n "$key" ]]; do
         case "$key" in
-            WEB_IMAGE|API_IMAGE|WEB_COMMIT|API_COMMIT|WEB_PREVIOUS_IMAGE|API_PREVIOUS_IMAGE|WEB_PREVIOUS_COMMIT|API_PREVIOUS_COMMIT) ;;
+            WEB_IMAGE|API_IMAGE|WEB_COMMIT|API_COMMIT|WEB_PREVIOUS_IMAGE|API_PREVIOUS_IMAGE|WEB_PREVIOUS_COMMIT|API_PREVIOUS_COMMIT|API_SCHEMA_REVISION) ;;
             ''|\#*) continue ;;
             *) fail 'Unknown release manifest key' ;;
         esac
@@ -82,10 +83,17 @@ if [[ -f "$watermark" ]]; then read -r last_order < "$watermark"; fi
 [[ "$last_order" =~ ^(0|[1-9][0-9]{0,9})$ ]] || fail 'Invalid release ordering state'
 if [[ "$action" == deploy ]] && (( order <= last_order )); then
     printf 'Skipping stale or already attempted %s deployment at main position %s (recorded %s)\n' "$service" "$order" "$last_order"
+    if (( order != last_order )) || [[ "${state[${service^^}_COMMIT]:-}" != "$commit" ||
+        "${state[${service^^}_IMAGE]:-}" != "$candidate" ]]; then
+        printf 'FLOWDRAW_DEPLOYMENT=skipped\n'
+    fi
     exit 0
 fi
 if [[ "$action" == rollback ]] && (( order < last_order )); then
     fail "A newer $service release was attempted. Dispatch rollback again from current main."
+fi
+if [[ "$action" == deploy && "$service" == web && "${state[API_SCHEMA_REVISION]:-}" != "$SCHEMA_REVISION" ]]; then
+    fail 'The API release for this database migration tree has not been verified. Retry after the API is ready.'
 fi
 
 export WEB_IMAGE=${state[WEB_IMAGE]} API_IMAGE=${state[API_IMAGE]}
@@ -182,6 +190,21 @@ else
     fi
     commit=$revision
 fi
+if [[ "$action" == deploy && "$service" == api ]]; then
+    backup_dir="$root/database-backups"
+    if [[ ! -d "$backup_dir" || -L "$backup_dir" ]] ||
+        [[ $(stat -c '%a' -- "$backup_dir") != 700 ]]; then
+        printf 'FLOWDRAW_MIGRATIONS=failed\n'
+        fail 'Configure the private VPS database-backups directory (mode 0700) before deploying the API.'
+    fi
+    if ! "${compose[@]}" run --rm --no-deps --pull never -T \
+        --volume "$backup_dir:/migration-backups" --entrypoint node api deploy-migrations.cjs; then
+        printf 'FLOWDRAW_MIGRATIONS=failed\n'
+        report_failure 'Database migration step failed before container replacement' >&2
+        exit 1
+    fi
+fi
+
 "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate "$service" || {
     status=$?
     report_failure 'Candidate startup failed' >&2
@@ -223,12 +246,16 @@ if [[ "$candidate" != "$current" ]]; then
 fi
 state[${key}_IMAGE]=$candidate
 state[${key}_COMMIT]=$commit
+if [[ "$action" == deploy && "$service" == api ]]; then state[API_SCHEMA_REVISION]=$SCHEMA_REVISION; fi
 next=$(mktemp "$root/.release.XXXXXX")
 for field in WEB API; do
     for suffix in IMAGE COMMIT PREVIOUS_IMAGE PREVIOUS_COMMIT; do
         entry=${field}_${suffix}
         if [[ -v state[$entry] ]]; then printf '%s=%s\n' "$entry" "${state[$entry]}"; fi
     done
+    if [[ "$field" == API && -v state[API_SCHEMA_REVISION] ]]; then
+        printf 'API_SCHEMA_REVISION=%s\n' "${state[API_SCHEMA_REVISION]}"
+    fi
 done > "$next"
 mv -- "$next" "$manifest"
 printf '%s verified for %s: %s (commit %s). Previous manifest: %s\n' "$action" "$service" "$candidate" "$commit" "$receipt"

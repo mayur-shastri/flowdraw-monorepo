@@ -1,3 +1,7 @@
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '120s';
+
 CREATE TABLE "DiagramFavourite" (
     "userId" TEXT NOT NULL,
     "diagramId" TEXT NOT NULL,
@@ -9,3 +13,5 @@ CREATE INDEX "DiagramFavourite_diagramId_idx" ON "DiagramFavourite"("diagramId")
 ALTER TABLE "CollabInvitation" ADD COLUMN "readAt" TIMESTAMP(3);
 CREATE INDEX "CollabInvitation_userId_readAt_idx" ON "CollabInvitation"("userId", "readAt");
 CREATE INDEX "CollabInvitation_diagramId_idx" ON "CollabInvitation"("diagramId");
+
+COMMIT;

@@ -12,10 +12,9 @@ on:
       - '.dockerignore'
       - 'deploy/docker/Dockerfile.backend'
       - 'deploy/smoke-image.sh'
+      - 'deploy/tests/migrations.test.sh'
       - '.github/workflows/check-app.yml'
       - '.github/workflows/backend.yml'
-  push:
-    branches: [main]
 permissions:
   contents: read
   packages: write
@@ -25,5 +24,4 @@ jobs:
     with:
       app: backend
       image: flowdraw-api
-      production_service: api
     secrets: inherit

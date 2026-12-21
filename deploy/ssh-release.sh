@@ -21,4 +21,16 @@ for file in release.sh compose.ghcr.yml; do
     printf 'printf "%%s" "%s" | base64 -d > "$stage/%s"\n' "$payload" "$file"
 done
 
-printf 'bash "$stage/release.sh" %s "$SERVICE" "$MAIN_POSITION" "${IMAGE:-}" "${APP_COMMIT:-}"\n' "$action"
+if [[ "${2:-}" == --capture-result && "$action" == deploy ]]; then
+    # Keep SSH successful long enough to capture the sanitized migration
+    # marker. The workflow asserts the real release result.
+    cat <<'REMOTE'
+if bash "$stage/release.sh" deploy "$SERVICE" "$MAIN_POSITION" "${IMAGE:-}" "${APP_COMMIT:-}"; then
+    printf 'FLOWDRAW_RELEASE=success\n'
+else
+    printf 'FLOWDRAW_RELEASE=failed\n'
+fi
+REMOTE
+else
+    printf 'bash "$stage/release.sh" %s "$SERVICE" "$MAIN_POSITION" "${IMAGE:-}" "${APP_COMMIT:-}"\n' "$action"
+fi

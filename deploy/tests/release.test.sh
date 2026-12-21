@@ -4,6 +4,7 @@ set -euo pipefail
 tools=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(mktemp -d)
 mkdir "$root/bin" "$root/release-history" "$root/ssh-temp"
+mkdir -m 700 "$root/database-backups"
 cleanup() {
     if [[ -n "${first:-}" ]]; then
         touch "$root/resume.signal" "$root/done.signal"
@@ -12,11 +13,12 @@ cleanup() {
     fi
     rm -f -- "$root/bin/"* "$root/release-history/"* "$root/"*.env "$root/.env" "$root/compose.yml" \
         "$root/"*.container "$root/"*.log "$root/"*.signal "$root/"*.sh
-    rmdir -- "$root/bin" "$root/release-history" "$root/ssh-temp" "$root"
+    rmdir -- "$root/bin" "$root/release-history" "$root/ssh-temp" "$root/database-backups" "$root"
 }
 trap cleanup EXIT
 touch "$root/.env" "$root/compose.yml"
 export FLOWDRAW_ROOT=$root REGISTRY_OWNER=test-owner
+export SCHEMA_REVISION=1234567890123456789012345678901234567890
 export MOCK_REAL_SLEEP=$(command -v sleep)
 
 # Run real flock on Linux CI. On Git Bash, model the held lock for the blocking regression.
@@ -57,6 +59,19 @@ if [[ "$1" == compose ]]; then
             printf 'pull %s\n' "${!#}" >> "$root/operations.log"
             [[ "${MOCK_PULL_FAIL:-}" != yes ]]
             ;;
+        *' run --rm --no-deps --pull never -T '*)
+            [[ "$*" == *" $root/database-backups:/migration-backups --entrypoint node api deploy-migrations.cjs" ]]
+            printf 'migrate %s\n' "$API_IMAGE" >> "$root/operations.log"
+            if [[ "${MOCK_BLOCK:-}" == yes ]]; then
+                touch "$root/entered.signal"
+                while [[ ! -f "$root/resume.signal" ]]; do "$MOCK_REAL_SLEEP" 0.05; done
+            fi
+            if [[ "${MOCK_MIGRATION:-}" == fail ]]; then
+                printf 'FLOWDRAW_MIGRATIONS=failed\n'
+                exit 1
+            fi
+            printf 'FLOWDRAW_MIGRATIONS=%s\n' "${MOCK_MIGRATION:-up_to_date}"
+            ;;
         *' up -d --no-deps --no-build --pull never --force-recreate '*)
             app=${!#}
             key=${app^^}_IMAGE
@@ -69,10 +84,6 @@ if [[ "$1" == compose ]]; then
                 unhealthy) printf '%s unhealthy\n' "${!key}" > "$root/$app.container" ;;
                 *) printf '%s running\n' "${!key}" > "$root/$app.container" ;;
             esac
-            if [[ "${MOCK_BLOCK:-}" == yes ]]; then
-                touch "$root/entered.signal"
-                while [[ ! -f "$root/resume.signal" ]]; do "$MOCK_REAL_SLEEP" 0.05; done
-            fi
             ;;
         *) exit 8 ;;
     esac
@@ -115,6 +126,7 @@ MOCK
 chmod +x "$root/bin/"*
 export PATH="$root/bin:$PATH"
 bash "$tools/ssh-release.sh" deploy > "$root/deploy.sh"
+bash "$tools/ssh-release.sh" deploy --capture-result > "$root/capture.sh"
 bash "$tools/ssh-release.sh" rollback > "$root/rollback.sh"
 
 digest() { printf '%64s' '' | tr ' ' "$1"; }
@@ -136,6 +148,11 @@ printf 'WEB_IMAGE=%s\nAPI_IMAGE=%s\n' "$legacy_web" "$legacy_api" > "$root/relea
 printf '%s running\n' "$legacy_web" > "$root/web.container"
 printf '%s running\n' "$legacy_api" > "$root/api.container"
 
+# A web workflow from a separate push cannot overtake a pending schema.
+if deploy web 9 1 > "$root/schema.log" 2>&1; then exit 1; fi
+grep -Fq 'database migration tree has not been verified' "$root/schema.log"
+assert_web "$legacy_web"
+printf 'API_SCHEMA_REVISION=%s\n' "$SCHEMA_REVISION" >> "$root/release.env"
 # Independent automatic deployment and first-cutover rollback.
 deploy web 10 1
 grep -Fxq "WEB_IMAGE=$legacy_web" "$root/release-history/legacy.env"
@@ -150,6 +167,22 @@ deploy api 12 3
 assert_manifest "API_IMAGE=$(api 3)"
 assert_manifest "API_COMMIT=$(revision 3)"
 assert_web "$(web 2)"
+grep -Fxq "migrate $(api 3)" "$root/operations.log"
+
+# A migration failure preserves the verified manifest and running containers.
+cp "$root/release.env" "$root/before.env"
+if MOCK_MIGRATION=fail deploy api 13 5 > "$root/migration.log" 2>&1; then exit 1; fi
+grep -Fq 'Database migration step failed before container replacement' "$root/migration.log"
+grep -Fxq 'FLOWDRAW_MIGRATIONS=failed' "$root/migration.log"
+assert_api "$(api 3)"
+assert_web "$(web 2)"
+cmp "$root/before.env" "$root/release.env"
+if grep -Fxq "up api $(api 5)" "$root/operations.log"; then exit 1; fi
+# GitHub can capture the real release and migration outcomes after SSH returns.
+MOCK_MIGRATION=fail release capture api 30 "$(api a)" "$(revision a)" > "$root/capture.log"
+grep -Fxq 'FLOWDRAW_RELEASE=failed' "$root/capture.log"
+grep -Fxq 'FLOWDRAW_MIGRATIONS=failed' "$root/capture.log"
+rm -f -- "$root/release-history/flowdraw.api.order"
 
 # Report readiness failure, preserve the manifest, and never auto-reapply the previous digest.
 cp "$root/release.env" "$root/before.env"
@@ -200,7 +233,7 @@ grep -Fxq 'probe http://127.0.0.1:5000/' "$root/probes.log"
 assert_web "$(web 2)"
 if release deploy mcp 20 "$(api 7)" "$(revision 7)"; then exit 1; fi
 
-# Hold a deploy inside Compose while a manual rollback waits for the same VPS lock.
+# Hold a deploy inside migration while a manual rollback waits for the same VPS lock.
 # After release, rollback selects the predecessor from the newly verified manifest.
 (MOCK_BLOCK=yes deploy api 21 8 > "$root/first.log" 2>&1; touch "$root/done.signal") &
 first=$!
@@ -213,7 +246,8 @@ done
 second=$!
 "$MOCK_REAL_SLEEP" 0.25
 kill -0 "$second"
-grep -Fxq "$(api 8) running" "$root/api.container"
+assert_api "$legacy_api"
+if grep -Fxq "up api $(api 8)" "$root/operations.log"; then exit 1; fi
 touch "$root/resume.signal"
 wait "$first"
 wait "$second"
@@ -222,6 +256,9 @@ deploy api 22 9
 assert_api "$legacy_api"
 assert_manifest "API_PREVIOUS_IMAGE=$(api 8)"
 assert_manifest "WEB_IMAGE=$(web 2)"
+# No rollback or web deployment used the migration command.
+if grep -Fxq "migrate $legacy_api" "$root/operations.log" ||
+    grep -Eq '^migrate .*flowdraw-web' "$root/operations.log"; then exit 1; fi
 # All remote invocations, including failed releases, must clean up their temporary payloads.
 if [[ -n $(ls -A "$root/ssh-temp") ]]; then exit 1; fi
 printf 'Release regression tests passed\n'

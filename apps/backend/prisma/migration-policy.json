@@ -1,0 +1,19 @@
+{
+  "bootstrap": {
+    "20250703045105_test_connection_dev": "78e8c1685213eeacb613c494e91d604d8a3d1b3aa9ca5738d9dccd5c828dfb62",
+    "20250703092251_user_model_created": "b7a86fd08d550de110db5c1c74e7d8e6a044a85ab34d8e8beffdce82f671d4cb",
+    "20250703104935_updated_user_table": "d3337f42be615395fed73e37ff15d05f5efa8edb4c76c273c3019a9c681dbe9c",
+    "20250703140104_fixed_phone_constraints": "2406ccd4e4cea0324ec45af8f18b322748d03219deef9c09ddc0987cda0398bf",
+    "20250706054752_diagram_model_defined": "0cd5328376e69a9ea1c3df4e563be2415f1a23373854aea50ab81076bc277fae",
+    "20250706145353_collaboration_model_added": "f38e6172d8c81ff0214a27a01c5c14c28e153a0f15bd6b4a988b68d98f9fd165",
+    "20250706161945_collab_invitation_model_created": "2cf5d600e568b9cd68aff7c40478ef11e4a4fafbfb646c575fd27980dcea3c5a",
+    "20250706162810_updated_the_collab_invitation_schema": "c543471c10b4ea52602665e5a996f36cad42e8f2e85e415d47c9b856495408c2",
+    "20250710103441_add_status_field_to_collabinvitation": "9a2fa52499a22ffafb43e9b4efd8834c05babde8d2b642ae4fed9107ad306519",
+    "20250714162749_added_connections_to_diagram": "b5131181ac9b8acccb630b37a22880f2bb0a4d33b1a363102d2bf35eb6352469",
+    "20250719140921_merged_collaborations_and_view_only_collaborations": "dd20365feeedaaa9f965d807d8b59739b184f0208733351a9b4b990bd3451088",
+    "20250722193743_": "bfe614e620a56bdb041fe45708bf20f922fe095f80f1c08639701987747b18ad"
+  },
+  "automatic": {
+    "20261221000000_workspace_documents": "655bc384750d451f8a8fb1172e549e1e880540e689d3076a1d2ec7cd6e0149a7"
+  }
+}

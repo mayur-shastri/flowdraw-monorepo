@@ -1,0 +1,49 @@
+name: Release FlowDraw
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release_tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash deploy/tests/release.test.sh
+  api:
+    uses: ./.github/workflows/check-app.yml
+    with:
+      app: backend
+      image: flowdraw-api
+    secrets: inherit
+  web:
+    uses: ./.github/workflows/check-app.yml
+    with:
+      app: frontend
+      image: flowdraw-web
+    secrets: inherit
+  release_api:
+    needs: [api, web, release_tools]
+    if: needs.api.outputs.digest != ''
+    uses: ./.github/workflows/deploy-app.yml
+    with:
+      service: api
+      digest: ${{ needs.api.outputs.digest }}
+      main_position: ${{ needs.api.outputs.main_position }}
+    secrets: inherit
+  release_web:
+    needs: [api, web, release_tools, release_api]
+    if: >-
+      always() && !cancelled() && needs.api.result == 'success' && needs.web.result == 'success' &&
+      needs.release_tools.result == 'success' && needs.web.outputs.digest != '' &&
+      ((needs.release_api.result == 'success' && needs.release_api.outputs.released == 'true') ||
+      (needs.release_api.result == 'skipped' && needs.api.outputs.digest == ''))
+    uses: ./.github/workflows/deploy-app.yml
+    with:
+      service: web
+      digest: ${{ needs.web.outputs.digest }}
+      main_position: ${{ needs.web.outputs.main_position }}
+    secrets: inherit

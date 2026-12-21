@@ -2,7 +2,7 @@
 
 ## Candidate and collaboration findings
 
-`d9c0701` is an ancestor of `phase-2a1/product-foundation`. The branch contains every commit on the local main branch at validation time. The deployment workflow definitions are unchanged. The image smoke route matrix includes the Phase 2A.1 API prefixes.
+`d9c0701` is an ancestor of `phase-2a1/product-foundation`. The branch contains every commit on the local main branch at validation time. The image smoke route matrix includes the Phase 2A.1 API prefixes. The later migration automation adds an ordered production release workflow.
 
 Both production Dockerfiles from `e3cd5df` built locally on Docker Engine 28.5.2 in WSL2. The test stack ran the resulting Caddy web and Node API images alongside PostgreSQL 16 and Redis 7. It used isolated local services, host networking with `api` mapped to the test API, and a synthetic identity provider. It did not exercise the VPS edge or its Docker network.
 
@@ -18,33 +18,15 @@ Socket.IO carries room admission, offers, answers, and ICE candidates. A success
 
 ## Before merging
 
-1. Verify the candidate images and the one pending migration on a restored database using the published candidate digest or a reviewed local image. Keep the current web and API digests and verify a restorable PostgreSQL backup. Main automatically deploys after CI.
+1. Verify the candidate images and the one pending migration on a restored database using a reviewed image. Keep the current web and API digests and verify a restorable PostgreSQL backup. Complete the one-time [migration prerequisites](DATABASE-MIGRATIONS.md). Main automatically deploys after CI.
 2. Keep the existing VPS Compose project `flowdraw`, app services `web` and `api`, and existing database, Redis, Caddy, and volumes. Phase 2A.1 requires no new app environment variables. Verify the frontend build uses the public FlowDraw origin as `VITE_BACKEND_URL` (GitHub `BACKEND_URL`) and the matching Supabase public configuration. Verify `CORS_ORIGINS`, `REDIS_URL`, `DATABASE_URL`, and existing Supabase server settings through the configured environment. Keep secrets out of shell output.
 3. In Supabase Auth, verify the public site URL, enable email/password and confirmation, and configure working SMTP and the existing provider rate limits. Allowlist `https://flowdraw.mayurshastri.xyz/auth/callback` and `https://flowdraw.mayurshastri.xyz/auth/reset`, plus the exact staging equivalents. Keep Google's existing redirect to the Supabase provider callback. The app's Google return path remains `/auth/callback`. [Password auth](https://supabase.com/docs/guides/auth/passwords) · [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 4. In production-equivalent staging, use controlled mailboxes to test registration, verification and first sign-in, existing email login, invalid credentials, password reset and an expired link, Google sign-in with both a new and an existing account, expiry, refresh and logout. Confirm that a different identity never gains an existing user's diagrams. Hosted authentication remains a release gate.
 5. Test an owner, editor, viewer, and unrelated account. Invite an existing editor using mixed-case email, read the notification while leaving the invitation pending, accept and reopen the shared diagram, then reject another invitation. Check who can rename, duplicate, save, and delete. Confirm search, previews, favourites, and notification counts are scoped to the signed-in member.
 6. Use different browsers on separate networks. Open the same diagram in sequence and nearly simultaneously. Draw in both editors, check that a viewer receives changes, and reload and reconnect. Confirm the selected ICE pair on a network that needs TURN. Verify Save persists a diagram across a new session and the supported export opens.
 
-## Explicit database migration
+## Automated database migration
 
-Apply the additive migration before merging, after validation and approval for production. Use an immutable candidate API image that contains `20261221000000_workspace_documents`. A previous API image does not contain it. From the production deployment directory, use the existing service configuration with this temporary image override. The one-off process inherits the API service's database settings and network.
-
-```sh
-cd /opt/flowdraw
-export FLOWDRAW_MIGRATION_IMAGE='ghcr.io/<owner>/flowdraw-api@sha256:<candidate-digest>'
-docker pull "$FLOWDRAW_MIGRATION_IMAGE"
-docker compose -p flowdraw --env-file .env -f compose.yml -f - run --rm --no-deps -T api \
-  node node_modules/prisma/build/index.js migrate deploy <<'COMPOSE'
-services:
-  api:
-    image: ${FLOWDRAW_MIGRATION_IMAGE:?set the approved API image reference}
-COMPOSE
-docker compose -p flowdraw --env-file .env -f compose.yml -f - run --rm --no-deps -T api \
-  node node_modules/prisma/build/index.js migrate status <<'COMPOSE'
-services:
-  api:
-    image: ${FLOWDRAW_MIGRATION_IMAGE:?set the approved API image reference}
-COMPOSE
-```
+On the approved main push, the API release runs the guarded one-off job from the immutable candidate image. It verifies Prisma history, takes a readable backup and applies `20261221000000_workspace_documents` before recreating the API. The web release waits for the verified API schema. See [the migration playbook](DATABASE-MIGRATIONS.md) for ordering, baseline and recovery.
 
 After an approved merge, confirm the recorded web and API digests, health endpoint, SPA callbacks, and JSON responses on the new API routes. Repeat hosted authentication, one owner/editor flow, reload, and cross-network collaboration. If images fail, use the existing manual rollback workflow and retain the additive schema. [Manual rollback](ROLLBACK.md)

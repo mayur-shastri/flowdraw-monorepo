@@ -9,10 +9,11 @@ on:
         required: true
         type: string
 
-      production_service:
-        description: Production Compose service (empty for CI only)
-        type: string
-        default: ""
+    outputs:
+      digest:
+        value: ${{ jobs.validate.outputs.digest }}
+      main_position:
+        value: ${{ jobs.validate.outputs.main_position }}
 
 jobs:
   validate:
@@ -38,7 +39,7 @@ jobs:
           else
             while IFS= read -r -d '' path; do
               case "$path" in
-                apps/"$APP"/*|packages/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|.nvmrc|.dockerignore|.github/workflows/"$APP".yml|.github/workflows/check-app.yml|deploy/docker/Dockerfile."$APP"|deploy/smoke-image.sh)
+                apps/"$APP"/*|packages/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|.nvmrc|.dockerignore|.github/workflows/"$APP".yml|.github/workflows/check-app.yml|.github/workflows/production.yml|.github/workflows/deploy-app.yml|deploy/docker/Dockerfile."$APP"|deploy/smoke-image.sh|deploy/tests/migrations.test.sh|deploy/release.sh|deploy/ssh-release.sh|deploy/compose.ghcr.yml)
                   run=true
                   break
                   ;;
@@ -114,34 +115,3 @@ jobs:
           name: ${{ inputs.image }}-digest
           path: ${{ inputs.image }}.digest
           if-no-files-found: error
-
-  deploy:
-    needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.validate.outputs.digest != '' && (inputs.production_service == 'web' || inputs.production_service == 'api')
-    environment: production
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepare SSH command from this checkout
-        run: bash deploy/ssh-release.sh deploy > "$RUNNER_TEMP/flowdraw-release.sh"
-      - name: Deploy verified image
-        uses: appleboy/ssh-action@v1
-        env:
-          SERVICE: ${{ inputs.production_service }}
-          IMAGE: ${{ needs.validate.outputs.digest }}
-          MAIN_POSITION: ${{ needs.validate.outputs.main_position }}
-          APP_COMMIT: ${{ github.sha }}
-          REGISTRY_OWNER: ${{ github.repository_owner }}
-          FLOWDRAW_ROOT: /opt/flowdraw
-          COMPOSE_PROJECT: flowdraw
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
-          command_timeout: 40m
-          envs: SERVICE,IMAGE,MAIN_POSITION,APP_COMMIT,REGISTRY_OWNER,FLOWDRAW_ROOT,COMPOSE_PROJECT
-          script_path: ${{ runner.temp }}/flowdraw-release.sh

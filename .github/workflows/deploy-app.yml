@@ -1,0 +1,90 @@
+name: Deploy a verified FlowDraw image
+on:
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      main_position:
+        type: string
+        required: true
+    outputs:
+      released:
+        value: ${{ jobs.deploy.outputs.released }}
+
+jobs:
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      released: ${{ steps.result.outputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH command
+        run: |
+          set -eu
+          schema_revision=$(git rev-parse 'HEAD:apps/backend/prisma/migrations')
+          printf 'SCHEMA_REVISION=%s\n' "$schema_revision" >> "$GITHUB_ENV"
+          bash deploy/ssh-release.sh deploy --capture-result > "$RUNNER_TEMP/flowdraw-release.sh"
+      - name: Run release
+        id: ship
+        uses: appleboy/ssh-action@v1
+        env:
+          SERVICE: ${{ inputs.service }}
+          IMAGE: ${{ inputs.digest }}
+          MAIN_POSITION: ${{ inputs.main_position }}
+          APP_COMMIT: ${{ github.sha }}
+          REGISTRY_OWNER: ${{ github.repository_owner }}
+          FLOWDRAW_ROOT: /opt/flowdraw
+          COMPOSE_PROJECT: flowdraw
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          command_timeout: 70m
+          envs: SERVICE,IMAGE,MAIN_POSITION,APP_COMMIT,SCHEMA_REVISION,REGISTRY_OWNER,FLOWDRAW_ROOT,COMPOSE_PROJECT
+          script_path: ${{ runner.temp }}/flowdraw-release.sh
+          capture_stdout: true
+      - name: Check result and notify Telegram
+        id: result
+        if: always()
+        env:
+          RELEASE_OUTPUT: ${{ steps.ship.outputs.stdout }}
+          SSH_OUTCOME: ${{ steps.ship.outcome }}
+          SERVICE: ${{ inputs.service }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -eu
+          output=${RELEASE_OUTPUT//$'\r'/}
+          result=failed
+          migration=not_run
+          if [[ "$SSH_OUTCOME" == success ]] && grep -Eq '^(out: )?FLOWDRAW_RELEASE=success$' <<< "$output"; then
+            result=success
+            if grep -Eq '^(out: )?FLOWDRAW_DEPLOYMENT=skipped$' <<< "$output"; then result=skipped; fi
+          fi
+          for state in failed applied up_to_date; do
+            if grep -Eq "^(out: )?FLOWDRAW_MIGRATIONS=$state$" <<< "$output"; then migration=$state; break; fi
+          done
+          message="FlowDraw $SERVICE release $result (${GITHUB_SHA:0:12}). Database migration $migration."
+          if [[ "$result" == success ]]; then
+            echo 'released=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'released=false' >> "$GITHUB_OUTPUT"
+          fi
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$TELEGRAM_BOT_TOKEN" && -n "$TELEGRAM_CHAT_ID" ]]; then
+            curl --fail --silent --max-time 15 -o /dev/null \
+              --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$message" \
+              "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" ||
+              echo '::warning::Could not send the deployment notification.'
+          fi
+          [[ "$result" != failed ]]

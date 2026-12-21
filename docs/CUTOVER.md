@@ -1,6 +1,6 @@
 # Production cutover
 
-Main authorizes automatic web and API deployment. Before merging the workflows, configure the [Actions and GHCR credentials](SECRETS.md), rehearse on a separate Compose project with a restored database, verify old and new image compatibility, and disable legacy deploy jobs. Any database migration is a separate, explicitly planned operation.
+Main authorizes automatic web and API deployment. Before merging the workflows, configure the [Actions and GHCR credentials](SECRETS.md) and [database migration setup](DATABASE-MIGRATIONS.md), rehearse on a separate Compose project with a restored database, verify old and new image compatibility, and disable legacy deploy jobs. Reviewed additive migrations run in a guarded one-off job before the API replacement. High-risk migrations require a separate operation.
 
 ## VPS prerequisites
 

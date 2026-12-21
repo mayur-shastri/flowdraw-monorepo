@@ -9,6 +9,8 @@ on:
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
       - '.github/workflows/check-app.yml'
+      - '.github/workflows/production.yml'
+      - '.github/workflows/deploy-app.yml'
   push:
     branches: [main]
     paths:
@@ -19,6 +21,8 @@ on:
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
       - '.github/workflows/check-app.yml'
+      - '.github/workflows/production.yml'
+      - '.github/workflows/deploy-app.yml'
 
 permissions:
   contents: read

@@ -86,6 +86,7 @@ case "$app" in
         [[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/mcp/diagram/generate") == 410 ]]
         ;;
     backend)
+        bash "$(dirname "${BASH_SOURCE[0]}")/tests/migrations.test.sh" "$image"
         docker network create "$name"
         docker run -d --name "$name-db" --network "$name" --network-alias db \
             -e POSTGRES_PASSWORD=test-password -e POSTGRES_DB=flowdraw postgres:16-alpine

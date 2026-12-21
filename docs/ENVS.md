@@ -18,7 +18,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yml run --rm --no-deps a
 docker compose --env-file deploy/.env -f deploy/compose.yml up -d
 ```
 
-Wait for Postgres to be healthy before running the migration. The API starts without running migrations automatically. The legacy MCP image starts without provider credentials and the generation endpoint returns HTTP 410.
+Wait for Postgres to be healthy before running the disposable environment migration. Production runs a [guarded one-off migration job](DATABASE-MIGRATIONS.md) before the API is replaced. The legacy MCP image starts without provider credentials and the generation endpoint returns HTTP 410.
 
 The inherited frontend-only Render descriptor retains its npm lockfile for standalone builds. The monorepo and canonical Docker builds use pnpm.
 
