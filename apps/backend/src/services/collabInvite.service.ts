@@ -42,37 +42,21 @@ class CollabInviteService {
 
         const inviter = await getUserFromSupabaseId(inviterId);
 
-        const existingInvite = await prisma.collabInvitation.findFirst({
-            where: {
-                ownerId: inviter.id,
-                diagramId,
-                userId: invitee.id,
-                accessLevel: access === 'VIEW' ? "VIEW" : "EDIT"
-            }
+        if (inviter.id === invitee.id) throw new CustomError("You already own this diagram", 400);
+        return prisma.$transaction(async tx => {
+            // Lock the diagram while checking for and creating a pending invitation.
+            const owned = await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "Diagram" WHERE id = ${diagramId} AND "userId" = ${inviter.id} FOR UPDATE
+            `;
+            if (!owned.length) throw new CustomError("Owned diagram not found", 404);
+            const pending = await tx.collabInvitation.findFirst({
+                where: { ownerId: inviter.id, diagramId, userId: invitee.id, status: "PENDING" },
+            });
+            if (pending) throw new CustomError("An invitation is already pending for this recipient", 409);
+            return tx.collabInvitation.create({
+                data: { ownerId: inviter.id, diagramId, userId: invitee.id, accessLevel: access },
+            });
         });
-
-        const existingInviteDate = existingInvite?.createdAt;
-        const sevenDays = 7 * 24 * 60 * 60 * 1000;
-        if (existingInvite &&
-            existingInviteDate &&
-            new Date(existingInviteDate).getTime() + sevenDays > Date.now() &&
-            existingInvite.status === "PENDING") {
-            throw new CustomError("An invite has already been sent", 409);
-        }
-
-        const now = new Date();
-
-        const invite = prisma.collabInvitation.create({
-            data: {
-                ownerId: inviter.id,
-                diagramId,
-                userId: invitee.id,
-                createdAt: now,
-                accessLevel: access === 'VIEW' ? "VIEW" : "EDIT"
-            }
-        });
-
-        return invite;
 
     };
 
@@ -91,7 +75,8 @@ class CollabInviteService {
                 diagramId: true,
                 createdAt: true,
                 accessLevel: true,
-                status: true
+                status: true,
+                readAt: true,
             }
         });
 
@@ -135,7 +120,7 @@ class CollabInviteService {
         ]));
 
         // Map to summary format
-        return invitations.map(invite => {
+        return invitations.filter(invite => diagramMap.has(invite.diagramId)).map(invite => {
             const diagram = diagramMap.get(invite.diagramId) || { id: null, title: null, collaboratorsCount: 0 };
             return {
                 id: invite.id,
@@ -148,7 +133,8 @@ class CollabInviteService {
                 invitedAt: invite.createdAt.toISOString(),
                 expiresAt: null, // Not present in schema
                 accessLevel: invite.accessLevel,
-                status: invite.status
+                status: invite.status,
+                readAt: invite.readAt,
             };
         });
     };
@@ -213,7 +199,7 @@ class CollabInviteService {
         ]));
 
         // Map to summary format
-        return invitations.map(invite => {
+        return invitations.filter(invite => diagramMap.has(invite.diagramId)).map(invite => {
             const diagram = diagramMap.get(invite.diagramId) || { id: null, title: null, collaboratorsCount: 0 };
             return {
                 id: invite.id,
@@ -262,6 +248,10 @@ class CollabInviteService {
                 where: { id: invitationId, userId: user.id },
             });
             if (!invitation) throw new CustomError("Invitation not found", 404);
+            const diagrams = await transaction.$queryRaw<{ id: string }[]>`
+                SELECT id FROM "Diagram" WHERE id = ${invitation.diagramId} AND "userId" = ${invitation.ownerId} FOR UPDATE
+            `;
+            if (!diagrams.length) throw new CustomError("This invitation is no longer available", 404);
 
             const status = accept ? "ACCEPTED" : "REJECTED";
             const { count } = await transaction.collabInvitation.updateMany({

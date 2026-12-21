@@ -2,6 +2,7 @@ import { Server } from 'socket.io';
 import { v4 as uuidv4 } from 'uuid';
 import supabaseAdmin from '../utils/supabaseAdmin';
 import DiagramService from "../services/diagram.service";
+import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import { createClient, RedisClientType } from 'redis';
 
 const availableColors = [
@@ -63,6 +64,7 @@ class SocketHandler {
                         return;
                     }
                     const diagram = await DiagramService.getDiagram(data.user.id, diagramId);
+                    const member = await getUserFromSupabaseId(data.user.id);
                     const colors = await this.redis.hVals("peerColors:" + diagramId);
                     const peerColor = availableColors.find((color) => !colors.includes(color)) ?? availableColors[0];
                     if (!socket.connected) return;
@@ -77,7 +79,7 @@ class SocketHandler {
                     }
                     await socket.join(diagramId);
                     const peers = await this.redis.hKeys("room:" + diagramId);
-                    const peerName = data.user.user_metadata.name ?? "";
+                    const peerName = member.name || data.user.user_metadata.name || "";
                     socket.emit("joined", { peerId, peerColor, peerName, peers: peers.filter((id) => id !== peerId) });
                     socket.to(diagramId).emit("new-peer", { peerId, peerName });
                 } catch {

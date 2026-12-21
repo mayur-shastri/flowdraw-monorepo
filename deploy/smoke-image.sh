@@ -28,12 +28,22 @@ routes=$(cat <<'ROUTES'
 401 GET /diagrams/get/smoke-diagram
 401 POST /diagrams/create
 401 PATCH /diagrams/smoke-diagram/update
+401 GET /diagrams/workspace
+401 POST /diagrams/workspace/previews
+401 PUT /diagrams/workspace/smoke-diagram/star
+401 PATCH /diagrams/workspace/smoke-diagram/title
+401 POST /diagrams/workspace/smoke-diagram/duplicate
+401 DELETE /diagrams/workspace/smoke-diagram
+401 DELETE /diagrams/workspace/smoke-diagram/membership
 401 GET /invitations/count
 401 GET /invitations/all-user-invitations
 401 GET /invitations/filter-user-invitations?status=PENDING
 401 POST /invitations/invite
 401 PATCH /invitations/update-invitation-status
+401 PATCH /invitations/notifications/read
 401 POST /users/create
+401 GET /users/profile
+401 PATCH /users/profile
 401 GET /turn/get-credentials?diagramId=smoke-diagram
 400 GET /socket.io/?EIO=4&transport=invalid
 200 GET /health/ready
@@ -70,6 +80,7 @@ case "$app" in
         port=$(docker port "$name" 80/tcp | cut -d: -f2)
         wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/"
         curl -fsS --max-time 5 "http://127.0.0.1:$port/auth/callback" | grep -i '<!doctype html>'
+        curl -fsS --max-time 5 "http://127.0.0.1:$port/auth/reset" | grep -i '<!doctype html>'
         wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/health/ready"
         check_api_routes "http://127.0.0.1:$port"
         [[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/mcp/diagram/generate") == 410 ]]

@@ -24,6 +24,7 @@ model User {
   updatedAt      DateTime        @updatedAt
   diagrams       Diagram[]       @relation("Owner")
   collaborations Collaboration[] @relation("UserCollaborations")
+  favourites     DiagramFavourite[]
 }
 
 model Diagram {
@@ -36,6 +37,17 @@ model Diagram {
   connections   Json
   user          User            @relation("Owner", fields: [userId], references: [id])
   collaborators Collaboration[] @relation("DiagramCollaborations")
+  favourites    DiagramFavourite[]
+}
+
+model DiagramFavourite {
+  userId    String
+  diagramId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  diagram   Diagram @relation(fields: [diagramId], references: [id], onDelete: Cascade)
+
+  @@id([userId, diagramId])
+  @@index([diagramId])
 }
 
 model Collaboration {
@@ -56,6 +68,10 @@ model CollabInvitation {
   accessLevel AccessLevel @default(VIEW)
   createdAt   DateTime    @default(now())
   status      Status      @default(PENDING)
+  readAt      DateTime?
+
+  @@index([userId, readAt])
+  @@index([diagramId])
 }
 
 enum AccessLevel {

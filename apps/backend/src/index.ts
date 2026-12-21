@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import userRouter from './routes/user.route';
 import diagramRouter from './routes/diagram.route';
+import workspaceRouter from './routes/workspace.route';
 import invitationRouter from './routes/collabInvite.route';
 import turnRouter from './routes/turn.route';
 import { errorMiddleware } from './middleware.ts/error.middleware';
@@ -61,6 +62,7 @@ app.get('/health/ready', async (_req, res) => {
 app.use('/invitations', invitationRouter);
 app.use('/users', userRouter);
 app.use('/diagrams', diagramRouter);
+app.use('/diagrams', workspaceRouter);
 app.use('/turn', turnRouter);
 app.use(errorMiddleware);
 

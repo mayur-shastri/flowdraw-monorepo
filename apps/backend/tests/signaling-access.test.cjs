@@ -7,6 +7,7 @@ process.env.SUPABASE_SECRET_KEY = "test-key";
 const supabase = require("../src/utils/supabaseAdmin").default;
 const diagrams = require("../src/services/diagram.service").default;
 const signaling = require("../src/webrtc-signaling/SocketHandler").default;
+const prisma = require("../src/utils/prismaClient").default;
 
 test("signaling uses server-assigned identity and the authenticated diagram room", async () => {
     const records = new Map();
@@ -35,6 +36,7 @@ test("signaling uses server-assigned identity and the authenticated diagram room
         },
     };
     supabase.auth.getUser = async (id) => ({ data: { user: { id, user_metadata: {} } }, error: null });
+    prisma.user.findUnique = async ({ where }) => ({ id: where.supabaseId, name: "Workspace name" });
     diagrams.getDiagram = async (id, diagramId) => {
         if (id === "stranger") throw new Error("Diagram not found");
         return { id: diagramId, accessLevel: id === "viewer" ? "VIEW" : "OWNER" };
@@ -79,6 +81,7 @@ test("signaling uses server-assigned identity and the authenticated diagram room
 
     const viewerPeer = viewer.events.get("joined").peerId;
     const ownerPeer = owner.events.get("joined").peerId;
+    assert.equal(owner.events.get("joined").peerName, "Workspace name");
     await viewer.handlers.get("signal")({ to: ownerPeer, signalType: "offer", data: {} });
     assert.equal(owner.events.get("signal").from, viewerPeer);
     assert.equal(owner.events.get("signal").canEdit, false);

@@ -11,6 +11,8 @@ delete process.env.TURN_URL;
 const supabase = require("../src/utils/supabaseAdmin").default;
 const prisma = require("../src/utils/prismaClient").default;
 const diagrams = require("../src/routes/diagram.route").default;
+const workspace = require("../src/routes/workspace.route").default;
+const users = require("../src/routes/user.route").default;
 const invitations = require("../src/routes/collabInvite.route").default;
 const turn = require("../src/routes/turn.route").default;
 const { errorMiddleware } = require("../src/middleware.ts/error.middleware");
@@ -64,7 +66,7 @@ before(async () => {
     };
     prisma.collabInvitation.findFirst = async ({ where }) => {
         if (where.id === "invite" && where.userId === "viewer") {
-            return { id: "invite", userId: "viewer", diagramId: "diagram", status: inviteStatus, accessLevel: "VIEW" };
+            return { id: "invite", ownerId: "owner", userId: "viewer", diagramId: "diagram", status: inviteStatus, accessLevel: "VIEW" };
         }
         return null;
     };
@@ -81,10 +83,14 @@ before(async () => {
         membershipWrites++;
     };
     prisma.$transaction = async (run) => run(prisma);
+    prisma.$queryRaw = async (_sql, diagramId, ownerId) =>
+        diagramId === "diagram" && ownerId === "owner" ? [{ id: diagramId }] : [];
 
     const app = express();
     app.use(express.json());
     app.use("/diagrams", diagrams);
+    app.use("/diagrams", workspace);
+    app.use("/users", users);
     app.use("/invitations", invitations);
     app.use("/turn", turn);
     app.use(errorMiddleware);
@@ -158,4 +164,63 @@ test("missing and ambiguous recipients return distinct errors", async () => {
     const ambiguous = await send("DUPLICATE@example.com");
     assert.equal(ambiguous.status, 409);
     assert.match(ambiguous.body.error, /Use the exact email/);
+});
+
+test("workspace title changes preserve the saved snapshot and require edit access", async () => {
+    for (const [actor, status] of [[undefined, 401], ["outsider", 404], ["viewer", 403], ["editor", 200], ["owner", 200]]) {
+        const result = await request("/diagrams/workspace/diagram/title", actor, "PATCH", { title: "New label" });
+        assert.equal(result.status, status);
+        if (status === 200) {
+            assert.equal(result.body.title, "New label");
+            assert.deepEqual(result.body.elements, stored.elements);
+        }
+    }
+});
+
+test("duplication and preview requests only expose authorized snapshots", async () => {
+    const originalFind = prisma.diagram.findMany;
+    const originalCreate = prisma.diagram.create;
+    try {
+        prisma.diagram.findMany = async ({ where, select }) => {
+            assert.deepEqual(select, { id: true, elements: true, connections: true });
+            assert.deepEqual(where.OR[1], { collaborators: { some: { userId: where.OR[0].userId } } });
+            return roles[where.OR[0].userId] ? [stored] : [];
+        };
+        prisma.diagram.create = async ({ data }) => {
+            assert.equal(data.userId, "editor");
+            assert.deepEqual(Object.keys(data).sort(), ["connections", "elements", "title", "userId"]);
+            return { id: "new-diagram" };
+        };
+        assert.equal((await request("/diagrams/workspace/previews", undefined, "POST", { ids: ["diagram"] })).status, 401);
+        assert.deepEqual((await request("/diagrams/workspace/previews", "outsider", "POST", { ids: ["diagram"] })).body, []);
+        assert.equal((await request("/diagrams/workspace/previews", "viewer", "POST", { ids: ["diagram"] })).body[0].id, "diagram");
+        assert.equal((await request("/diagrams/workspace/diagram/duplicate", "viewer", "POST")).status, 403);
+        assert.equal((await request("/diagrams/workspace/diagram/duplicate", "editor", "POST")).body.id, "new-diagram");
+    } finally {
+        prisma.diagram.findMany = originalFind;
+        prisma.diagram.create = originalCreate;
+    }
+});
+
+test("marking notifications read is recipient scoped and leaves invitation status untouched", async () => {
+    const originalUpdate = prisma.collabInvitation.updateMany;
+    const writes = [];
+    try {
+        prisma.collabInvitation.updateMany = async input => { writes.push(input); return { count: 1 }; };
+        const api = "/invitations/notifications/read";
+        const mark = (actor, body) => fetch(origin + api, {
+            method: "PATCH", headers: {
+                "Content-Type": "application/json", ...(actor ? { Authorization: "Bearer " + actor } : {}),
+            }, body: JSON.stringify(body),
+        });
+        assert.equal((await mark(undefined, {})).status, 401);
+        assert.equal((await mark("viewer", { id: "notice" })).status, 204);
+        assert.equal((await mark("owner", {})).status, 204);
+        assert.deepEqual(writes.map(write => write.where), [
+            { userId: "viewer", readAt: null, id: "notice" }, { userId: "owner", readAt: null },
+        ]);
+        assert.ok(writes.every(write => write.data.readAt instanceof Date && !("status" in write.data)));
+    } finally {
+        prisma.collabInvitation.updateMany = originalUpdate;
+    }
 });
