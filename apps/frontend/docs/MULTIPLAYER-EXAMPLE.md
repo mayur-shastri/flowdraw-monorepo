@@ -1,8 +1,8 @@
 # Multiplayer infrastructure example
 
-The landing page uses the existing FlowDraw SVG exporter and the editable diagram in `src/fixtures/multiplayer.json`. Download the JSON from the preview and open it with the editor's diagram import action. The example uses native technology components, frame membership, text and editable connector waypoints. The preview remains a static SVG, so landing-page visitors do not initialize an editor or fetch artwork from a CDN.
+The landing page uses the existing FlowDraw SVG exporter and the editable diagram in `src/fixtures/multiplayer.json`. Download the JSON from the preview and open it with the editor's diagram import action. The example uses native technology components, text and editable connector waypoints. The preview remains a static SVG, so landing-page visitors do not initialize an editor or fetch artwork from a CDN.
 
-The connector bends are pinned orthogonal paths in straight routing mode. This keeps them in the intended lanes through overlapping frame boundaries while preserving editable endpoints. Move the pinned waypoints as needed after rearranging nodes. A solid line represents gameplay or a synchronous request. Dashed connectors represent operations such as allocation, event delivery, or metrics collection. Dashed frame outlines identify boundaries.
+The connector bends are pinned orthogonal paths in straight routing mode. This keeps them in the intended lanes while preserving editable endpoints. Move the pinned waypoints as needed after rearranging nodes. A solid line represents gameplay or a synchronous request. Dashed connectors represent operations such as allocation, event delivery, or metrics collection.
 
 Regenerate the SVG after editing the fixture or its icon artwork:
 
