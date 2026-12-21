@@ -67,12 +67,43 @@ if [[ "$service" == mcp ]]; then compose+=(-f "$bundle/compose.mcp.yml"); fi
 
 # Confirm the live project exists without using the edge stack as a Compose input.
 base=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" -f "$root/compose.yml")
+configured_services=$("${base[@]}" config --services)
 for required in web api db redis; do
-    [[ -n $("${base[@]}" ps -q "$required") ]]
+    if ! grep -Fxq -- "$required" <<< "$configured_services"; then
+        printf 'Expected service %s in Compose project %s\n' "$required" "$project" >&2
+        exit 1
+    fi
+    # Rollback can recreate its target. The remaining services still anchor the live project.
+    if [[ "$action" == rollback && "$required" == "$service" ]]; then continue; fi
+    running=$("${base[@]}" ps -q "$required")
+    if [[ -z "$running" ]]; then
+        printf 'Required service %s is not running in Compose project %s\n' "$required" "$project" >&2
+        exit 1
+    fi
 done
+case "$service" in web) previous=$WEB_IMAGE ;; api) previous=$API_IMAGE ;; mcp) previous=${MCP_IMAGE:-absent} ;; esac
 receipt=$(mktemp "$history/$project.$service.XXXXXX")
 cp -- "$manifest" "$receipt"
 printf 'Previous release manifest: %s\n' "$receipt"
+
+report_failure() {
+    local containers container
+    printf '%s for %s\n' "$1" "$service"
+    printf 'Last verified image: %s\nAttempted image: %s\nRollback receipt: %s\n' "$previous" "$candidate" "$receipt"
+    if containers=$("${compose[@]}" ps --all --quiet "$service" 2>/dev/null); then
+        if [[ -z "$containers" ]]; then
+            printf 'Actual container: missing\n'
+        else
+            while IFS= read -r container; do
+                docker inspect --format 'Actual container: {{.Id}} status={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} exit={{.State.ExitCode}} image_id={{.Image}} image_ref={{.Config.Image}}' "$container" 2>/dev/null ||
+                    printf 'Actual container: %s (status and image unavailable)\n' "$container"
+            done <<< "$containers"
+        fi
+    else
+        printf 'Actual container: status and image unavailable\n'
+    fi
+    printf 'Manual rollback inputs: action=rollback service=%s image=%s\n' "$service" "$previous"
+}
 
 if [[ "$candidate" == absent ]]; then
     container=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=mcp")
@@ -85,7 +116,11 @@ else
     case "$service" in web) WEB_IMAGE=$candidate ;; api) API_IMAGE=$candidate ;; mcp) MCP_IMAGE=$candidate ;; esac
     "${compose[@]}" config --quiet
     "${compose[@]}" pull "$service"
-    "${compose[@]}" up -d --no-deps --no-build --pull never "$service"
+    "${compose[@]}" up -d --no-deps --no-build --pull never "$service" || {
+        status=$?
+        report_failure 'Candidate startup failed' >&2
+        exit "$status"
+    }
 
     smoke() {
         local container body
@@ -121,7 +156,7 @@ else
         sleep 2
     done
     if [[ "$verified" != true ]]; then
-        printf 'Verification failed. Previous manifest: %s\n' "$receipt" >&2
+        report_failure 'Readiness verification failed' >&2
         exit 1
     fi
 fi
