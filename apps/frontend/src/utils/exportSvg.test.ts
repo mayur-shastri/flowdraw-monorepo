@@ -91,4 +91,9 @@ describe("exportDiagramSvg", () => {
     expect(svg).toContain("VPC");
     expect(svg).toContain('stroke-dasharray="9 5"');
   });
+
+  it("keeps the root presentation properties of original line glyphs", () => {
+    const svg = exportDiagramSvg([{ ...iconEl("client", 0, 0), icon: "client" } as DrawElement], []);
+    expect(svg).toContain('fill="none" stroke="#2496ED"');
+  });
 });

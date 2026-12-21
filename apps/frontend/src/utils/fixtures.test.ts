@@ -3,6 +3,8 @@ import { exportDiagramSvg } from "./exportSvg";
 import { computeArrowPath } from "../hooks/useRender/renderArrow";
 import { getTechIcon } from "../icons/techIcons";
 import type { Connection, DrawElement } from "../types";
+import multiplayerSvg from "../fixtures/multiplayer.svg?raw";
+import { remapImportIds } from "./diagramOps";
 
 interface FixtureDoc {
   title: string;
@@ -27,8 +29,8 @@ function load(path: string): FixtureDoc {
 }
 
 describe("representative architecture fixtures", () => {
-  it("ships the five required diagrams", () => {
-    expect(names).toHaveLength(5);
+  it("ships the six representative diagrams", () => {
+    expect(names).toHaveLength(6);
     const titles = names.map((n) => load(n).title);
     expect(titles.join(" | ")).toContain("AWS");
   });
@@ -88,10 +90,29 @@ describe("representative architecture fixtures", () => {
             expect(svg).toContain((el.text ?? "").trim());
           }
         }
-        const nestedIcons = (svg.match(/viewBox="0 0 24 24"/g) ?? []).length;
+        const nestedIcons = (svg.match(/viewBox="0 0 24 24"|<image[^>]+href="data:image\/svg\+xml/g) ?? []).length;
         const iconCount = doc.elements.filter((el) => el.type === "icon").length;
         expect(nestedIcons).toBe(iconCount);
       });
     });
   }
+
+  it("exports the same multiplayer fixture used on the landing page and pins UDP to the allocated server", () => {
+    const doc = load("../fixtures/multiplayer.json");
+    expect(exportDiagramSvg(doc.elements, doc.connections, { background: "#ffffff", padding: 14 })).toBe(multiplayerSvg.trim());
+    expect(doc.connections.filter(connection => connection.startElementId === "accelerator").map(connection => connection.endElementId)).toEqual(["game-a"]);
+    for (const arrow of doc.elements.filter(element => element.type === "arrow")) {
+      const points = computeArrowPath(arrow, doc.connections, doc.elements);
+      expect(points.slice(1).every((point, index) => point.x === points[index].x || point.y === points[index].y), arrow.id).toBe(true);
+    }
+  });
+
+  it("retains the multiplayer layout through the editor's JSON import", () => {
+    const doc = load("../fixtures/multiplayer.json");
+    let nextId = 0;
+    const imported = remapImportIds(doc.elements, doc.connections, () => `imported-${nextId++}`);
+    expect(imported.skipped).toBe(0);
+    expect(imported.connections).toHaveLength(doc.connections.length);
+    expect(exportDiagramSvg(imported.elements, imported.connections, { background: "#ffffff", padding: 14 })).toBe(multiplayerSvg.trim());
+  });
 });

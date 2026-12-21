@@ -1,5 +1,5 @@
 import type { Connection, DrawElement } from "../types";
-import { getTechIcon, tintedSvg } from "../icons/techIcons";
+import { getTechIcon, iconDataUrl, tintedSvg } from "../icons/techIcons";
 import { computeArrowPath, pathMidpoint } from "../hooks/useRender/renderArrow";
 import { dashPattern } from "../hooks/useRender/dashPattern";
 import { iconGlyphBox } from "../hooks/useRender/renderIcon";
@@ -55,12 +55,6 @@ function shapeFill(el: DrawElement): string {
   return "none";
 }
 
-function innerSvg(svg: string): string {
-  return svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
-}
-
-let markerCounter = 0;
-
 interface ArrowPaint {
   defs: string;
   body: string;
@@ -69,6 +63,7 @@ interface ArrowPaint {
 /** Arrowhead markers are emitted per color (SVG markers can't inherit). */
 function paintArrow(
   points: { x: number; y: number }[],
+  markerIndex: number,
   opts: {
     color: string;
     width: number;
@@ -80,12 +75,12 @@ function paintArrow(
   }
 ): ArrowPaint {
   if (points.length < 2) return { defs: "", body: "" };
-  const id = `ah${markerCounter++}`;
+  const id = `ah${markerIndex}`;
   const size = Math.max(8, opts.width * 2);
   // Sleek arrowhead, matching the canvas renderer proportions.
   const head = `M0,0 L${-size * 1.2},${-size * 0.45} L${-size * 0.7},0 L${-size * 1.2},${size * 0.45} Z`;
-  const marker = `<marker id="${id}" markerWidth="${size}" markerHeight="${size}" refX="0" refY="0" orient="auto" markerUnits="userSpaceOnUse"><path d="${head}" fill="${opts.color}"/></marker>` +
-    `<marker id="${id}s" markerWidth="${size}" markerHeight="${size}" refX="0" refY="0" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="${head}" fill="${opts.color}"/></marker>`;
+  const marker = `<marker id="${id}" markerWidth="${size}" markerHeight="${size}" refX="0" refY="0" orient="auto" markerUnits="userSpaceOnUse" overflow="visible"><path d="${head}" fill="${opts.color}"/></marker>` +
+    `<marker id="${id}s" markerWidth="${size}" markerHeight="${size}" refX="0" refY="0" orient="auto-start-reverse" markerUnits="userSpaceOnUse" overflow="visible"><path d="${head}" fill="${opts.color}"/></marker>`;
 
   let d: string;
   if (opts.curved && points.length > 2) {
@@ -122,10 +117,10 @@ function paintArrow(
 export function exportDiagramSvg(
   elements: DrawElement[],
   connections: Connection[],
-  opts?: { background?: string }
+  opts?: { background?: string; padding?: number }
 ): string {
   const live = elements.filter((el) => !el.isDeleted);
-  const bounds = diagramBounds(elements);
+  const bounds = diagramBounds(elements, opts?.padding);
   const defs: string[] = [];
   const parts: string[] = [];
 
@@ -170,9 +165,15 @@ export function exportDiagramSvg(
       case "icon": {
         const def = getTechIcon(el.icon);
         const { x: gx, y: gy, size } = iconGlyphBox(el);
-        if (def) {
+        if (def?.mode === "original") {
+          // Isolate gradients and IDs when one logo occurs more than once.
+          parts.push(`<image x="${gx}" y="${gy}" width="${size}" height="${size}" href="${escapeXml(iconDataUrl(def))}"/>`);
+        } else if (def) {
           parts.push(
-            `<svg x="${gx}" y="${gy}" width="${size}" height="${size}" viewBox="0 0 24 24">${innerSvg(tintedSvg(def, stroke))}</svg>`
+            tintedSvg(def, stroke).trim().replace(/^<svg\b([^>]*)>/, (_, attributes: string) => {
+              const artwork = attributes.replace(/\s(?:x|y|width|height)="[^"]*"/g, "");
+              return `<svg x="${gx}" y="${gy}" width="${size}" height="${size}"${artwork}>`;
+            })
           );
         } else {
           parts.push(
@@ -206,7 +207,7 @@ export function exportDiagramSvg(
       }
       case "arrow": {
         const path = computeArrowPath(el, connections, elements);
-        const painted = paintArrow(path, {
+        const painted = paintArrow(path, defs.length, {
           color: stroke,
           width: w,
           dash: dashPattern(el.lineStyle, w),

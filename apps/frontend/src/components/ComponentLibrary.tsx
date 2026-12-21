@@ -6,6 +6,7 @@ import {
   getTechIcon,
   searchTechIcons,
   tintedSvg,
+  iconDataUrl,
   type TechIconDef,
 } from "../icons/techIcons";
 import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
@@ -41,10 +42,10 @@ function IconButton({ def, onPlace }: { def: TechIconDef; onPlace: (id: string) 
       onClick={() => onPlace(def.id)}
       className="fd-focus flex flex-col items-center gap-1 rounded-md border border-transparent px-1 py-2 hover:border-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:hover:border-slate-700 dark:hover:bg-slate-800"
     >
-      <span
+      {def.mode === "original" ? <img className="block h-8 w-8" src={iconDataUrl(def)} alt="" /> : <span
         className="block h-8 w-8 [&>svg]:h-full [&>svg]:w-full"
         dangerouslySetInnerHTML={{ __html: tintedSvg(def, "currentColor") }}
-      />
+      />}
       <span className="max-w-full truncate text-[11px] leading-tight text-slate-600 dark:text-slate-400">
         {def.name}
       </span>

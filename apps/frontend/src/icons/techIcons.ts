@@ -2,8 +2,8 @@
  * Technology component library: stable ids, categories, aliases, and artwork.
  *
  * Brand artwork comes from Simple Icons v15.22.0 (CC0 1.0 Universal, vendored
- * under src/assets/tech-icons). Cloud-provider and AWS-service marks plus all
- * generic/AI glyphs are original FlowDraw artwork (same license as the app).
+ * under src/assets/tech-icons), the AWS Architecture Icons package, and
+ * upstream project artwork. Generic glyphs are original FlowDraw artwork.
  * See docs/ICONS.md for sources, licensing, and how to add an icon.
  *
  * The `id` is the stable, serializable identity of a component: it is stored
@@ -40,8 +40,8 @@ export interface TechIconDef {
   category: IconCategory;
   /** Raw SVG markup (24x24). Brand icons fill with `fill`; originals stroke. */
   svg: string;
-  /** 'fill' (brand glyph, single path) or 'stroke' (original line glyph). */
-  mode: "fill" | "stroke";
+  /** Preserve supplied colors for official service artwork. */
+  mode: "fill" | "stroke" | "original";
   /**
    * Suggested element stroke color applied at creation. Brand hex for brand
    * marks; slate for originals (recolorable by the user afterwards).
@@ -70,13 +70,26 @@ interface DefInput {
   aliases?: string[];
   category: IconCategory;
   file: string;
-  mode?: "fill" | "stroke";
+  mode?: TechIconDef["mode"];
   brandColor?: string;
 }
 
 const SLATE = "#334155";
 
 const defs: DefInput[] = [
+  // Official service marks use their source colors.
+  { id: "aws-route53", name: "Amazon Route 53", file: "aws-route53", category: "infrastructure", aliases: ["dns","route53"], mode: "original" },
+  { id: "aws-global-accelerator", name: "AWS Global Accelerator", file: "aws-global-accelerator", category: "infrastructure", aliases: ["anycast","udp","edge"], mode: "original" },
+  { id: "aws-cloudfront", name: "Amazon CloudFront", file: "aws-cloudfront", category: "infrastructure", aliases: ["cdn","edge cache"], mode: "original" },
+  { id: "aws-s3", name: "Amazon S3", file: "aws-s3", category: "database", aliases: ["bucket","object storage"], mode: "original" },
+  { id: "aws-apigateway", name: "Amazon API Gateway", file: "aws-apigateway", category: "infrastructure", aliases: ["aws","ingress"], mode: "original" },
+  { id: "aws-cognito", name: "Amazon Cognito", file: "aws-cognito", category: "infrastructure", aliases: ["identity","authentication"], mode: "original" },
+  { id: "aws-eks", name: "Amazon EKS", file: "aws-eks", category: "infrastructure", aliases: ["elastic kubernetes service"], mode: "original" },
+  { id: "aws-dynamodb", name: "Amazon DynamoDB", file: "aws-dynamodb", category: "database", aliases: ["nosql"], mode: "original" },
+  { id: "aws-redshift", name: "Amazon Redshift", file: "aws-redshift", category: "database", aliases: ["warehouse"], mode: "original" },
+  { id: "agones", name: "Agones", file: "agones", category: "infrastructure", aliases: ["kubernetes","game servers","multiplayer"], mode: "original" },
+  { id: "opentelemetry", name: "OpenTelemetry", file: "opentelemetry", category: "infrastructure", aliases: ["otel","collector","metrics"], mode: "original" },
+
   // Cloud providers
   { id: "aws", name: "AWS", aliases: ["amazon", "amazon web services", "ec2"], category: "cloud", file: "aws", mode: "stroke" },
   { id: "azure", name: "Microsoft Azure", aliases: ["microsoft", "azure"], category: "cloud", file: "azure", mode: "stroke" },
@@ -190,6 +203,7 @@ export function searchTechIcons(query: string): TechIconDef[] {
 
 /** Tint an icon's SVG for canvas <img> use and sidebar previews. */
 export function tintedSvg(def: TechIconDef, color: string): string {
+  if (def.mode === "original") return def.svg;
   if (def.mode === "stroke") {
     // Originals declare stroke="currentColor": substitute, never duplicate.
     return def.svg.replace(/stroke="currentColor"/g, `stroke="${color}"`);
@@ -197,4 +211,8 @@ export function tintedSvg(def: TechIconDef, color: string): string {
   return def.svg
     .replace(/<svg([^>]*)>/, `<svg$1><g fill="${color}">`)
     .replace(/<\/svg>$/, "</g></svg>");
+}
+
+export function iconDataUrl(def: TechIconDef, color = def.brandColor): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(tintedSvg(def, color))}`;
 }

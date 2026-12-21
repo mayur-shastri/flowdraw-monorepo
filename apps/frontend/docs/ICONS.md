@@ -1,8 +1,20 @@
 # Icon library — sources & licensing
 
-The component library ships 52 technology glyphs. They fall into two groups
-with different provenance. The registry (`src/icons/techIcons.ts`) records
-the source of every icon; the `mode` field distinguishes them.
+The component library ships 63 technology glyphs. The registry
+(`src/icons/techIcons.ts`) distinguishes tintable glyphs from original
+service artwork.
+
+## Official full-color artwork
+
+- The nine `aws-*` service tiles come from the [AWS Architecture Icons July 2026 package](https://aws.amazon.com/architecture/icons/). AWS makes these assets available for architecture diagrams. The original colors and artwork are preserved. Existing abstract glyphs keep their original IDs.
+- Agones uses the [official project icon](https://github.com/agones-dev/agones/blob/main/site/assets/icons/logo.svg) from the Apache-2.0 project. OpenTelemetry uses the [CNCF color icon](https://github.com/cncf/artwork/blob/main/projects/opentelemetry/icon/color/opentelemetry-icon-color.svg) subject to the [CNCF artwork and trademark terms](https://github.com/cncf/artwork/blob/main/LICENSE.md).
+
+These icons identify the technologies depicted. Their respective marks are
+not relicensed with FlowDraw. SVG art is bundled locally. Normalization
+fits the source viewBox inside the library's canvas dimensions, without
+changing the artwork. `mode: "original"` retains the supplied colors when a
+user changes an element's stroke. SVG export embeds these icons as SVG data
+images to keep gradient IDs independent, including repeated instances.
 
 ## Brand icons — Simple Icons (CC0 1.0 Universal)
 
@@ -25,9 +37,9 @@ recolor). Brand colors are suggestive defaults, not trademark claims.
 
 ## Not covered by Simple Icons — original artwork
 
-AWS, Azure, S3, DynamoDB, SQS, SNS, and HAProxy have no Simple Icons entry
-(the project does not ship those marks), and generic/AI glyphs exist nowhere
-as brands. These 25 glyphs are **original FlowDraw line icons** (24×24 grid,
+The legacy AWS, Azure, S3, DynamoDB, SQS, SNS, and load balancer entries
+use abstract artwork, as do the generic and AI entries.
+These 25 glyphs are **original FlowDraw line icons** (24×24 grid,
 2px round stroke, `currentColor`), drawn for this project and licensed with
 the app:
 

@@ -1,7 +1,10 @@
 import { ArrowDown, ArrowRight, Boxes, GitBranch, Network, Repeat } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useState } from "react";
 import Brand from "../components/Brand";
 import { useAuthContext } from "../contexts/AuthContext/AuthContext";
+import diagramUrl from "../fixtures/multiplayer.svg?url";
+import fixtureUrl from "../fixtures/multiplayer.json?url";
 
 const pillars = [
   { label: "Design", copy: "Give structure to complex ideas. Map the components, decisions and relationships that make a system work." },
@@ -16,38 +19,24 @@ const domains = [
 ];
 
 function ProductPreview() {
-  return <figure className="fd-preview" aria-label="Example diagram of an order approval and fulfilment workflow">
-    <figcaption><span>FlowDraw <span aria-hidden="true">/</span> Order fulfilment workflow</span><span>Example diagram</span></figcaption>
-    <div className="fd-preview-body">
-      <aside>
-        <strong>Order fulfilment</strong>
-        <p>Review an order before processing it. Route exceptions to a separate review step.</p>
-        <span>Process model</span>
-      </aside>
-      <svg viewBox="0 0 540 270" role="img" aria-label="Approved orders proceed to fulfilment. Other orders go to review.">
-        <defs>
-          <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.8" fill="var(--line)" /></pattern>
-          <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0l8 4-8 4" fill="var(--muted)" /></marker>
-        </defs>
-        <path d="M0 0h540v270H0z" fill="url(#grid)" />
-        <g fill="none" stroke="var(--muted)" markerEnd="url(#arrow)">
-          <path d="M270 59v20" /><path d="M208 113h-78v53" /><path d="M332 113h78v53" />
-          <path d="M130 200v31h78" />
-        </g>
-        <g fill="var(--surface)" stroke="var(--muted)">
-          <rect x="208" y="25" width="124" height="34" rx="17" />
-          <path d="m270 79 62 34-62 34-62-34z" />
-          <rect x="69" y="166" width="122" height="34" rx="4" />
-          <rect x="349" y="166" width="122" height="34" rx="4" />
-          <rect x="208" y="214" width="124" height="34" rx="17" />
-        </g>
-        <g textAnchor="middle" fill="var(--ink)" fontSize="12">
-          <text x="270" y="46">Order received</text><text x="270" y="117">Approved?</text>
-          <text x="163" y="104" fill="var(--muted)">Yes</text><text x="380" y="104" fill="var(--muted)">No</text>
-          <text x="130" y="187">Process order</text><text x="410" y="187">Request review</text>
-          <text x="270" y="235">Fulfil order</text>
-        </g>
-      </svg>
+  const [zoomed, setZoomed] = useState(false);
+  return <figure className="fd-preview">
+    <figcaption>
+      <span><strong>Multiplayer Game Infrastructure</strong><span className="fd-preview-attribution">Designed in FlowDraw</span></span>
+      <a href={diagramUrl} target="_blank" rel="noreferrer">Open full size ↗</a>
+    </figcaption>
+    <div className="fd-preview-controls">
+      <button className="fd-button" type="button" aria-pressed={zoomed} aria-controls="architecture-preview"
+        onClick={() => setZoomed(value => !value)}>{zoomed ? "Fit diagram" : "Zoom diagram"}</button>
+      {zoomed && <span>Scroll horizontally to explore.</span>}
+    </div>
+    <div className={`fd-preview-viewport${zoomed ? " fd-preview-zoomed" : ""}`} id="architecture-preview"
+      tabIndex={zoomed ? 0 : undefined} role="region" aria-label="Multiplayer infrastructure diagram">
+      <img src={diagramUrl} width={1128} height={767}
+        alt="Real-time multiplayer game architecture across three AWS regions. Cognito authenticates players and the matchmaker allocates an Agones server. Global Accelerator maps the assigned UDP listener port to that exact node and game server port. Kafka distributes match events, and OpenTelemetry feeds the monitoring stack." />
+    </div>
+    <div className="fd-preview-footer">
+      <a href={fixtureUrl} download="multiplayer-game-infrastructure.json">Download editable FlowDraw diagram</a>
     </div>
   </figure>;
 }

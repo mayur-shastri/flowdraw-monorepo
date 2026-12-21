@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dispatchPlaceIcon, readRecentIcons } from "../ComponentLibrary";
-import { getTechIcon, searchTechIcons } from "../../icons/techIcons";
+import { getTechIcon, iconDataUrl, searchTechIcons } from "../../icons/techIcons";
 
 interface SlashPickerProps {
   /** Cursor position in client pixels. */
@@ -100,11 +100,11 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
                 i === activeIndex ? "bg-neutral-100 dark:bg-neutral-800" : "",
               ].join(" ")}
             >
-              <span
+              {def.mode === "original" ? <img className="h-6 w-6 shrink-0" src={iconDataUrl(def)} alt="" /> : <span
                 className="block h-6 w-6 shrink-0 [&>svg]:h-full [&>svg]:w-full"
                 style={{ color: def.brandColor ?? "#334155" }}
                 dangerouslySetInnerHTML={{ __html: def.svg }}
-              />
+              />}
               <span className="min-w-0">
                 <span className="fd-ellipsis block text-[13px] text-neutral-700 dark:text-neutral-200">
                   {def.name}
