@@ -18,7 +18,7 @@ interface Props {
   connections: Connection[];
 }
 
-function drawElement(ctx: CanvasRenderingContext2D, original: DrawElement, snapshot: Props, ink: string, paper: string) {
+function drawElement(ctx: CanvasRenderingContext2D, original: DrawElement, snapshot: Props, ink: string, paper: string, scale: number) {
   const element = ink ? {
     ...original,
     style: {
@@ -35,7 +35,8 @@ function drawElement(ctx: CanvasRenderingContext2D, original: DrawElement, snaps
   ctx.save();
   ctx.strokeStyle = style.strokeColor;
   ctx.fillStyle = style.backgroundColor;
-  ctx.lineWidth = style.strokeWidth;
+  // Keep thin white outlines legible when large diagrams shrink into a card.
+  ctx.lineWidth = ink ? Math.max(style.strokeWidth, 1.25 / scale) : style.strokeWidth;
   ctx.globalAlpha = style.opacity;
   if (angle) {
     ctx.translate(x + width / 2, y + height / 2);
@@ -85,7 +86,7 @@ export default function CanvasPreview({ elements, connections }: Props) {
       const style = getComputedStyle(canvas);
       const ink = style.getPropertyValue("--fd-preview-ink").trim();
       const paper = style.backgroundColor;
-      for (const element of liveElements) drawElement(ctx, element, snapshot, ink, paper);
+      for (const element of liveElements) drawElement(ctx, element, snapshot, ink, paper, fit.scale);
     };
     const schedule = () => {
       if (frame === undefined) frame = requestAnimationFrame(repaint);

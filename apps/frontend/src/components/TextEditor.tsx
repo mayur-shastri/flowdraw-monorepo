@@ -48,7 +48,7 @@ const TextEditor: React.FC<TextEditorProps> = ({
 
   return (
     <div
-      className="absolute bg-white rounded-lg shadow-lg p-2"
+      className="fd-text-editor absolute rounded-lg p-2"
       style={{
         left: x,
         top: y,
@@ -57,8 +57,9 @@ const TextEditor: React.FC<TextEditorProps> = ({
         zIndex: 1000
       }}
     >
-      <div className="flex gap-2 mb-2 border-b pb-2">
+      <div className="fd-text-editor-tools flex gap-2 mb-2 border-b pb-2">
         <select
+          aria-label="Font family"
           value={editedStyle.fontFamily || 'Arial'}
           onChange={(e) => setEditedStyle(prev => ({ ...prev, fontFamily: e.target.value }))}
           className="border rounded px-2 py-1"
@@ -69,6 +70,7 @@ const TextEditor: React.FC<TextEditorProps> = ({
         </select>
         
         <select
+          aria-label="Font size"
           value={editedStyle.fontSize || 16}
           onChange={(e) => setEditedStyle(prev => ({ ...prev, fontSize: Number(e.target.value) }))}
           className="border rounded px-2 py-1"
@@ -78,21 +80,30 @@ const TextEditor: React.FC<TextEditorProps> = ({
           ))}
         </select>
 
-        <div className="flex border rounded">
+        <div role="group" aria-label="Text alignment" className="fd-text-editor-alignment flex rounded">
           <button
-            className={`p-1 ${editedStyle.textAlign === 'left' ? 'bg-gray-100' : ''}`}
+            type="button"
+            aria-label="Align left"
+            aria-pressed={(editedStyle.textAlign ?? 'left') === 'left'}
+            className="p-1"
             onClick={() => setEditedStyle(prev => ({ ...prev, textAlign: 'left' }))}
           >
             <AlignLeft size={16} />
           </button>
           <button
-            className={`p-1 ${editedStyle.textAlign === 'center' ? 'bg-gray-100' : ''}`}
+            type="button"
+            aria-label="Align center"
+            aria-pressed={editedStyle.textAlign === 'center'}
+            className="p-1"
             onClick={() => setEditedStyle(prev => ({ ...prev, textAlign: 'center' }))}
           >
             <AlignCenter size={16} />
           </button>
           <button
-            className={`p-1 ${editedStyle.textAlign === 'right' ? 'bg-gray-100' : ''}`}
+            type="button"
+            aria-label="Align right"
+            aria-pressed={editedStyle.textAlign === 'right'}
+            className="p-1"
             onClick={() => setEditedStyle(prev => ({ ...prev, textAlign: 'right' }))}
           >
             <AlignRight size={16} />
@@ -101,6 +112,7 @@ const TextEditor: React.FC<TextEditorProps> = ({
       </div>
 
       <textarea
+        aria-label="Diagram text"
         ref={editorRef}
         value={editedText}
         onChange={(e) => setEditedText(e.target.value)}
@@ -110,20 +122,22 @@ const TextEditor: React.FC<TextEditorProps> = ({
           fontSize: editedStyle.fontSize,
           textAlign: editedStyle.textAlign,
         }}
-        className="w-full min-h-[100px] p-2 border rounded resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="w-full min-h-[100px] p-2 border rounded resize-none"
         placeholder="Enter text..."
       />
 
       <div className="flex justify-end gap-2 mt-2">
         <button
+          type="button"
           onClick={onCancel}
-          className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200"
+          className="fd-button"
         >
           Cancel
         </button>
         <button
+          type="button"
           onClick={() => onSave(editedText, editedStyle)}
-          className="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600"
+          className="fd-button fd-primary"
         >
           Save
         </button>

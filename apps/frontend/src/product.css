@@ -22,6 +22,13 @@
 .fd-button:disabled { opacity: .62; cursor: wait; }
 .fd-primary { color: var(--on-action); background: var(--action); border-color: var(--action); }
 .fd-primary:hover { color: var(--on-action); background: var(--action); filter: brightness(.9); }
+.fd-text-editor { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 4px 14px rgb(0 0 0 / .2); }
+.fd-text-editor-tools { border-color: var(--line); }
+.fd-text-editor select, .fd-text-editor textarea, .fd-text-editor-alignment { background: var(--page); color: var(--ink); border: 1px solid var(--line); }
+.fd-text-editor textarea::placeholder { color: var(--muted); }
+.fd-text-editor-alignment button { border-radius: 3px; }
+.fd-text-editor-alignment button:hover, .fd-text-editor-alignment button[aria-pressed="true"] { background: var(--subtle); }
+.fd-text-editor :focus-visible { outline: 2px solid #4f80e8; outline-offset: 2px; }
 .fd-center { justify-content: center; }
 .fd-marketing { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
 .fd-hero { text-align: center; padding: 54px 0 30px; }
