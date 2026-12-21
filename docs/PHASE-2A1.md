@@ -10,6 +10,8 @@ Node 22 validation includes the frozen workspace install, production build, stri
 
 ## Implementation and validation
 
+See the [release rehearsal](PHASE-2A1-RELEASE.md) for the subsequent Docker, PostgreSQL and WebRTC results and the production checklist.
+
 | Area | Implementation | Verification scope |
 | --- | --- | --- |
 | Identity and marketing | Neutral light and dark tokens, new mark and favicon, original workflow preview, product pillars and domain use cases | Desktop and mobile browser fixture |
@@ -36,4 +38,4 @@ The server provisions by the verified Supabase identity ID. An existing row with
 4. After the release gate and review, deploy the API and web images with the existing main workflows. Verify both releases and check the new route matrix, a new account, a legacy diagram save and reload, invitation acceptance, duplicate isolation and profile edit.
 5. If an application fails, use the established manual digest rollback. Retain the additive schema. Older images continue to use the original fields. Roll back images rather than dropping columns that may contain new production writes. [Release guide](CUTOVER.md) · [Rollback](ROLLBACK.md)
 
-Docker execution, hosted identity-provider validation and real multi-user collaboration remain required before release. Phase 2B remains separate.
+Hosted identity-provider validation and cross-network collaboration remain required before release. Phase 2B remains separate.
