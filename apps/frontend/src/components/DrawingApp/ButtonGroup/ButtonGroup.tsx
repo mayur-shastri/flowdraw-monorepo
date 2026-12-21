@@ -183,21 +183,21 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
         setSendingInvite(false);
         return;
       }
-      const accessToken = session.access_token;
-      axios.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
-
       await axios.post(`${import.meta.env.VITE_BACKEND_URL}/invitations/invite`, {
         diagramId: currentDiagramId,
         email,
         access,
+      }, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
       toast.success("Invitation sent!");
       setShowInvite(false);
       setEmail("");
       setAccess("VIEW");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Failed to send invite");
+    } catch (err) {
+      const data = axios.isAxiosError<{ error?: string; message?: string }>(err) ? err.response?.data : undefined;
+      toast.error(data?.error || data?.message || "Failed to send invite");
     } finally {
       setSendingInvite(false);
     }

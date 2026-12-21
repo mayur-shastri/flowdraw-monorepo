@@ -5,8 +5,8 @@ app=$1
 image=$2
 name="flowdraw-smoke-$app-$$"
 cleanup() {
-    docker rm -f "$name" "$name-db" "$name-redis" >/dev/null 2>&1 || true
-    if [[ "$app" == backend ]]; then
+    docker rm -f "$name" "$name-db" "$name-redis" "$name-upstream" >/dev/null 2>&1 || true
+    if [[ "$app" == backend || "$app" == frontend ]]; then
         docker network rm "$name" >/dev/null 2>&1 || true
     fi
 }
@@ -21,12 +21,57 @@ wait_for() {
     return 1
 }
 
+# The active browser contract, probed without credentials so route checks cannot write data.
+routes=$(cat <<'ROUTES'
+401 GET /diagrams/get-diagrams
+401 GET /diagrams/get-collaborations
+401 GET /diagrams/get/smoke-diagram
+401 POST /diagrams/create
+401 PATCH /diagrams/smoke-diagram/update
+401 GET /invitations/count
+401 GET /invitations/all-user-invitations
+401 GET /invitations/filter-user-invitations?status=PENDING
+401 POST /invitations/invite
+401 PATCH /invitations/update-invitation-status
+401 POST /users/create
+401 GET /turn/get-credentials?diagramId=smoke-diagram
+400 GET /socket.io/?EIO=4&transport=invalid
+200 GET /health/ready
+ROUTES
+)
+
+check_api_routes() {
+    local origin=$1 expected method path actual
+    while read -r expected method path; do
+        actual=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code} %{content_type}' -X "$method" "$origin$path")
+        if [[ "$actual" != "$expected application/json" && "$actual" != "$expected application/json;"* ]]; then
+            printf '%s %s returned %s, expected JSON with HTTP %s\n' "$method" "$path" "$actual" "$expected" >&2
+            return 1
+        fi
+    done <<< "$routes"
+}
+
 case "$app" in
     frontend)
-        docker run -d --name "$name" -e SITE_ADDRESS=http://:80 -p 127.0.0.1::80 "$image"
+        docker network create "$name"
+        # Match methods and full URLs to catch SPA fallback, missing proxy paths and prefix rewrites.
+        docker run -d --name "$name-upstream" --network "$name" --network-alias api \
+            -e ROUTES="$routes" node:22-alpine node -e '
+                const expected = new Map(process.env.ROUTES.split("\n").map((line) => {
+                    const [status, method, path] = line.split(" ");
+                    return [method + " " + path, Number(status)];
+                }));
+                require("node:http").createServer((req, res) => {
+                    res.writeHead(expected.get(req.method + " " + req.url) ?? 404, {"Content-Type": "application/json"});
+                    res.end();
+                }).listen(5000);
+            '
+        docker run -d --name "$name" --network "$name" -e SITE_ADDRESS=http://:80 -p 127.0.0.1::80 "$image"
         port=$(docker port "$name" 80/tcp | cut -d: -f2)
         wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/"
         curl -fsS --max-time 5 "http://127.0.0.1:$port/auth/callback" | grep -i '<!doctype html>'
+        wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/health/ready"
+        check_api_routes "http://127.0.0.1:$port"
         [[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/mcp/diagram/generate") == 410 ]]
         ;;
     backend)
@@ -44,8 +89,7 @@ case "$app" in
             -e CORS_ORIGINS=http://localhost "$image"
         port=$(docker port "$name" 5000/tcp | cut -d: -f2)
         wait_for curl -fsS --max-time 3 "http://127.0.0.1:$port/health/ready"
-        [[ $(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/diagrams/get-diagrams") == 401 ]]
-        [[ $(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/turn/get-credentials") == 401 ]]
+        check_api_routes "http://127.0.0.1:$port"
         ;;
     mcp)
         docker run -d --name "$name" -p 127.0.0.1::5001 "$image"

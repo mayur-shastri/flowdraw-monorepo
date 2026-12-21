@@ -22,14 +22,22 @@ class CollabInviteService {
             throw new Error("Invalid level of access provided");
         }
 
-        const invitee = await prisma.user.findUnique({
-            where: {
-                email: email.toString().trim()
-            }
+        const address = email.trim();
+        const exactMatch = await prisma.user.findUnique({
+            where: { email: address },
+            select: { id: true },
         });
-
+        const matches = exactMatch ? [exactMatch] : await prisma.user.findMany({
+            where: { email: { equals: address, mode: "insensitive" } },
+            select: { id: true },
+            take: 2,
+        });
+        if (matches.length > 1) {
+            throw new CustomError("Multiple accounts match that email. Use the exact email from the recipient's FlowDraw account.", 409);
+        }
+        const [invitee] = matches;
         if (!invitee) {
-            throw new CustomError("User not found", 404);
+            throw new CustomError("No FlowDraw account matches this email. Ask the recipient to sign in to FlowDraw first.", 404);
         }
 
         const inviter = await getUserFromSupabaseId(inviterId);

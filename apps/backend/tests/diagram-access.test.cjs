@@ -17,6 +17,12 @@ const { errorMiddleware } = require("../src/middleware.ts/error.middleware");
 
 const roles = { owner: "OWNER", editor: "EDIT", viewer: "VIEW" };
 const stored = { id: "diagram", userId: "owner", title: "Before", elements: [], connections: [] };
+const usersByEmail = new Map([
+    ["test@example.com", { id: "recipient" }],
+    ["Legacy@example.com", { id: "legacy" }],
+    ["Duplicate@example.com", { id: "duplicate-upper" }],
+    ["duplicate@example.com", { id: "duplicate-lower" }],
+]);
 const body = {
     updatedTitle: "Saved",
     updatedElements: [{ id: "node", type: "rectangle", oldMetadata: { keep: true } }],
@@ -33,7 +39,15 @@ before(async () => {
         data: { user: token === "invalid" ? null : { id: token } },
         error: null,
     });
-    prisma.user.findUnique = async ({ where }) => ({ id: where.supabaseId ?? "recipient" });
+    prisma.user.findUnique = async ({ where }) =>
+        where.supabaseId ? { id: where.supabaseId } : usersByEmail.get(where.email) ?? null;
+    prisma.user.findMany = async ({ where, take }) => {
+        assert.equal(where.email.mode, "insensitive");
+        return [...usersByEmail]
+            .filter(([email]) => email.toLowerCase() === where.email.equals.toLowerCase())
+            .slice(0, take)
+            .map(([, user]) => user);
+    };
     prisma.diagram.findFirst = async ({ where, include }) => {
         const userId = where.OR[0].userId;
         assert.equal(include.collaborators.where.userId, userId);
@@ -123,4 +137,25 @@ test("invitation creation awaits ownership and only the recipient can accept", a
         assert.equal(result.body.updatedInvitation.status, "ACCEPTED");
     }
     assert.equal(membershipWrites, 1);
+});
+
+test("invites use exact matches first and accept unique case-insensitive matches", async () => {
+    for (const [email, userId] of [
+        ["legacy@example.com", "legacy"],
+        ["duplicate@example.com", "duplicate-lower"],
+    ]) {
+        const result = await request("/invitations/invite", "owner", "POST", { diagramId: "diagram", email, access: "VIEW" });
+        assert.equal(result.status, 201);
+        assert.equal(result.body.invitation.userId, userId);
+    }
+});
+
+test("missing and ambiguous recipients return distinct errors", async () => {
+    const send = (email) => request("/invitations/invite", "owner", "POST", { diagramId: "diagram", email, access: "EDIT" });
+    const missing = await send("missing@example.com");
+    assert.equal(missing.status, 404);
+    assert.match(missing.body.error, /sign in to FlowDraw first/);
+    const ambiguous = await send("DUPLICATE@example.com");
+    assert.equal(ambiguous.status, 409);
+    assert.match(ambiguous.body.error, /Use the exact email/);
 });
