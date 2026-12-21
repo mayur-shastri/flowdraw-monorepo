@@ -121,8 +121,12 @@ jobs:
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH command from this checkout
+        run: bash deploy/ssh-release.sh deploy > "$RUNNER_TEMP/flowdraw-release.sh"
       - name: Deploy verified image
         uses: appleboy/ssh-action@v1
         env:
@@ -131,12 +135,13 @@ jobs:
           MAIN_POSITION: ${{ needs.validate.outputs.main_position }}
           APP_COMMIT: ${{ github.sha }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
+          FLOWDRAW_ROOT: /opt/flowdraw
+          COMPOSE_PROJECT: flowdraw
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
           command_timeout: 40m
-          envs: SERVICE,IMAGE,MAIN_POSITION,APP_COMMIT,REGISTRY_OWNER
-          script: |
-            FLOWDRAW_ROOT=/opt/flowdraw COMPOSE_PROJECT=flowdraw /opt/flowdraw/deploy/release.sh deploy "$SERVICE" "$MAIN_POSITION" "$IMAGE" "$APP_COMMIT"
+          envs: SERVICE,IMAGE,MAIN_POSITION,APP_COMMIT,REGISTRY_OWNER,FLOWDRAW_ROOT,COMPOSE_PROJECT
+          script_path: ${{ runner.temp }}/flowdraw-release.sh

@@ -3,7 +3,7 @@ set -euo pipefail
 
 tools=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(mktemp -d)
-mkdir "$root/bin" "$root/release-history"
+mkdir "$root/bin" "$root/release-history" "$root/ssh-temp"
 cleanup() {
     if [[ -n "${first:-}" ]]; then
         touch "$root/resume.signal" "$root/done.signal"
@@ -11,8 +11,8 @@ cleanup() {
         if [[ -n "${second:-}" ]]; then wait "$second" || true; fi
     fi
     rm -f -- "$root/bin/"* "$root/release-history/"* "$root/"*.env "$root/.env" "$root/compose.yml" \
-        "$root/"*.container "$root/"*.log "$root/"*.signal
-    rmdir -- "$root/bin" "$root/release-history" "$root"
+        "$root/"*.container "$root/"*.log "$root/"*.signal "$root/"*.sh
+    rmdir -- "$root/bin" "$root/release-history" "$root/ssh-temp" "$root"
 }
 trap cleanup EXIT
 touch "$root/.env" "$root/compose.yml"
@@ -114,26 +114,32 @@ esac
 MOCK
 chmod +x "$root/bin/"*
 export PATH="$root/bin:$PATH"
+bash "$tools/ssh-release.sh" deploy > "$root/deploy.sh"
+bash "$tools/ssh-release.sh" rollback > "$root/rollback.sh"
 
 digest() { printf '%64s' '' | tr ' ' "$1"; }
 web() { printf 'ghcr.io/test-owner/flowdraw-web@sha256:%s' "$(digest "$1")"; }
 api() { printf 'ghcr.io/test-owner/flowdraw-api@sha256:%s' "$(digest "$1")"; }
 revision() { printf '%.40s' "$(digest "$1")"; }
-release() { bash "$tools/release.sh" "$@"; }
+release() {
+    SERVICE="$2" MAIN_POSITION="$3" IMAGE="${4:-}" APP_COMMIT="${5:-}" \
+        TMPDIR="$root/ssh-temp" bash "$root/$1.sh"
+}
 deploy() { release deploy "$1" "$2" "$("$1" "$3")" "$(revision "$3")"; }
 assert_manifest() { grep -Fxq "$1" "$root/release.env"; }
 assert_api() { grep -Fxq "$1 running" "$root/api.container"; }
 assert_web() { grep -Fxq "$1 running" "$root/web.container"; }
 
-legacy_web="ghcr.io/legacy/flowdraw-frontend@sha256:$(digest a)"
-legacy_api="ghcr.io/legacy/flowdraw-backend@sha256:$(digest b)"
+legacy_web="ghcr.io/mayur-shastri/flowdraw-frontend@sha256:$(digest a)"
+legacy_api="ghcr.io/mayur-shastri/flowdraw-backend@sha256:$(digest b)"
 printf 'WEB_IMAGE=%s\nAPI_IMAGE=%s\n' "$legacy_web" "$legacy_api" > "$root/release.env"
-cp "$root/release.env" "$root/release-history/legacy.env"
 printf '%s running\n' "$legacy_web" > "$root/web.container"
 printf '%s running\n' "$legacy_api" > "$root/api.container"
 
 # Independent automatic deployment and first-cutover rollback.
 deploy web 10 1
+grep -Fxq "WEB_IMAGE=$legacy_web" "$root/release-history/legacy.env"
+grep -Fxq "API_IMAGE=$legacy_api" "$root/release-history/legacy.env"
 assert_manifest "WEB_COMMIT=$(revision 1)"
 assert_manifest "WEB_PREVIOUS_IMAGE=$legacy_web"
 assert_api "$legacy_api"
@@ -172,7 +178,7 @@ assert_manifest "API_PREVIOUS_IMAGE=$(api 6)"
 MOCK_PULL_FAIL=yes release rollback api 17 "$(api 6)"
 assert_api "$(api 6)"
 assert_manifest "API_COMMIT=$(revision 6)"
-if release rollback api 17 "ghcr.io/legacy/flowdraw-backend@sha256:$(digest c)"; then exit 1; fi
+if release rollback api 17 "ghcr.io/mayur-shastri/flowdraw-backend@sha256:$(digest c)"; then exit 1; fi
 
 # Crash and missing-container recovery both restore the last verified digest.
 cp "$root/release.env" "$root/before.env"
@@ -216,4 +222,6 @@ deploy api 22 9
 assert_api "$legacy_api"
 assert_manifest "API_PREVIOUS_IMAGE=$(api 8)"
 assert_manifest "WEB_IMAGE=$(web 2)"
+# All remote invocations, including failed releases, must clean up their temporary payloads.
+if [[ -n $(ls -A "$root/ssh-temp") ]]; then exit 1; fi
 printf 'Release regression tests passed\n'

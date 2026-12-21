@@ -3,18 +3,22 @@ on:
   pull_request:
     paths:
       - 'deploy/release.sh'
+      - 'deploy/ssh-release.sh'
       - 'deploy/compose.ghcr.yml'
       - 'deploy/tests/**'
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
+      - '.github/workflows/check-app.yml'
   push:
     branches: [main]
     paths:
       - 'deploy/release.sh'
+      - 'deploy/ssh-release.sh'
       - 'deploy/compose.ghcr.yml'
       - 'deploy/tests/**'
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
+      - '.github/workflows/check-app.yml'
 
 permissions:
   contents: read
@@ -24,4 +28,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash -n deploy/release.sh && bash deploy/tests/release.test.sh
+      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash deploy/tests/release.test.sh

@@ -2,7 +2,7 @@
 
 The monorepo remains independent and local. The Phase 1 audit and Phase 2A implementation were accepted. The VPS release tool uses the existing configuration-only deployment and records verified images and commits separately from server secrets. Phase 2A incorporates the legacy cached-diagram fix, secures diagram reads, writes, invitations, signaling and TURN, and retires the public Gemini endpoint. The assistant shell and historical generator source remain available for future development.
 
-Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` with Node 22. CI defines isolated Docker runtime checks and digest publication. Main now authorizes automatic web and API deployment after successful CI. Install the VPS tooling once before merging this workflow revision. See [first push](docs/FIRST-PUSH.md), [cutover](docs/CUTOVER.md), [rollback](docs/ROLLBACK.md), and [Phase 2 designs](docs/PHASE-2-DESIGNS.md).
+Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` with Node 22. CI defines isolated Docker runtime checks and digest publication. Main now authorizes automatic web and API deployment after successful CI. Each run sends the release tooling from its checkout over SSH. See [first push](docs/FIRST-PUSH.md), [cutover](docs/CUTOVER.md), [rollback](docs/ROLLBACK.md), and [Phase 2 designs](docs/PHASE-2-DESIGNS.md).
 
 ## Verification
 

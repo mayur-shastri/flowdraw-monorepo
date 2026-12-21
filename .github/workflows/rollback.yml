@@ -34,6 +34,8 @@ jobs:
             exit 1
           fi
           printf 'main_position=%s\n' "$(git rev-list --count "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+      - name: Prepare SSH command from this checkout
+        run: bash deploy/ssh-release.sh rollback > "$RUNNER_TEMP/flowdraw-release.sh"
       - name: Restore verified image
         uses: appleboy/ssh-action@v1
         env:
@@ -41,12 +43,13 @@ jobs:
           IMAGE: ${{ inputs.image }}
           MAIN_POSITION: ${{ steps.order.outputs.main_position }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
+          FLOWDRAW_ROOT: /opt/flowdraw
+          COMPOSE_PROJECT: flowdraw
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
           command_timeout: 40m
-          envs: SERVICE,IMAGE,MAIN_POSITION,REGISTRY_OWNER
-          script: |
-            FLOWDRAW_ROOT=/opt/flowdraw COMPOSE_PROJECT=flowdraw /opt/flowdraw/deploy/release.sh rollback "$SERVICE" "$MAIN_POSITION" "$IMAGE"
+          envs: SERVICE,IMAGE,MAIN_POSITION,REGISTRY_OWNER,FLOWDRAW_ROOT,COMPOSE_PROJECT
+          script_path: ${{ runner.temp }}/flowdraw-release.sh

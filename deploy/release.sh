@@ -49,8 +49,20 @@ read_manifest() {
 
 declare -A state=() legacy=()
 read_manifest state "$manifest"
-if [[ -f "$history/legacy.env" ]]; then read_manifest legacy "$history/legacy.env"; fi
 digest='@sha256:[a-f0-9]{64}$'
+legacy_manifest="$history/legacy.env"
+if [[ -f "$legacy_manifest" ]]; then
+    read_manifest legacy "$legacy_manifest"
+else
+    # The existing manifest was seeded with verified legacy digests before cutover.
+    for app in WEB API; do
+        case "$app" in WEB) package=frontend ;; API) package=backend ;; esac
+        image=${state[${app}_IMAGE]:-}
+        if [[ ! -v state[${app}_COMMIT] && "$image" =~ ^ghcr\.io/mayur-shastri/flowdraw-$package$digest ]]; then
+            legacy[${app}_IMAGE]=$image
+        fi
+    done
+fi
 is_monorepo_image() { [[ "$2" =~ ^ghcr\.io/$owner/flowdraw-$1$digest ]]; }
 is_allowed_image() {
     is_monorepo_image "$1" "$2" ||
@@ -112,6 +124,14 @@ fi
 
 case "$service" in web) WEB_IMAGE=$candidate ;; api) API_IMAGE=$candidate ;; esac
 "${compose[@]}" config --quiet
+if [[ ! -f "$legacy_manifest" ]]; then
+    next=$(mktemp "$history/.legacy.XXXXXX")
+    trap 'rm -f -- "$next"' EXIT
+    for app in WEB API; do
+        if [[ -v legacy[${app}_IMAGE] ]]; then printf '%s_IMAGE=%s\n' "$app" "${legacy[${app}_IMAGE]}"; fi
+    done > "$next"
+    mv -- "$next" "$legacy_manifest"
+fi
 receipt=$(mktemp "$history/$project.$service.XXXXXX")
 cp -- "$manifest" "$receipt"
 printf 'Previous release manifest: %s\n' "$receipt"
