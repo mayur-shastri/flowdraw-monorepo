@@ -1,10 +1,9 @@
 import { Navigate} from "react-router-dom";
 import { useEffect, useState } from "react";
-import { isSupabaseConfigured, supabase } from "../utils/supabaseClient";
+import { isSupabaseConfigured } from "../utils/supabaseClient";
 import Loading from "./Loading";
-import { Session } from "@supabase/supabase-js";
-import { toast } from "sonner";
 import { MissingConfiguration } from "../components/MissingConfiguration";
+import { getSessionForLoad } from "../utils/diagramLoading";
 export default function PrivateRoute({ children }: { children: JSX.Element }) {
     if (!isSupabaseConfigured()) {
         return <MissingConfiguration />;
@@ -13,27 +12,30 @@ export default function PrivateRoute({ children }: { children: JSX.Element }) {
 }
 
 function PrivateRouteInner({ children }: { children: JSX.Element }) {
-    const [session, setSession] = useState<Session | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [status, setStatus] = useState<"loading" | "signed-in" | "signed-out" | "unavailable">("loading");
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        const getSessionFromSupabase = async () => {
-            const result = await supabase.auth.getSession();
-            setLoading(false);
-            if (result.error) {
-                toast.error("Error fetching session:" + result.error.message);
-            }
-            if (result.data.session) {
-                setSession(result.data.session);
-            } else {
-                return null;
-            }
-        }
-        getSessionFromSupabase();
-    }, []);
+        let active = true;
+        void getSessionForLoad().then(({ data, error }) => {
+            if (active) setStatus(error ? "unavailable" : data.session ? "signed-in" : "signed-out");
+        }).catch(() => {
+            if (active) setStatus("unavailable");
+        });
+        return () => { active = false; };
+    }, [attempt]);
 
-    if (loading) return <Loading />;
-    if (!session) return <Navigate to="/auth" />;
+    if (status === "loading") return <Loading />;
+    if (status === "signed-out") return <Navigate to="/auth" />;
+    if (status === "unavailable") return (
+        <main className="mx-auto max-w-md p-8">
+            <p role="alert">Could not check your sign-in session.</p>
+            <button type="button" className="mt-4 underline" onClick={() => {
+                setStatus("loading");
+                setAttempt(value => value + 1);
+            }}>Retry</button>
+        </main>
+    );
 
     return children;
 }

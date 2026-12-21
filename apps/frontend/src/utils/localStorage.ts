@@ -7,13 +7,16 @@ export const setItemLocalStorage = (key: string, value: any, ttl? : number) => {
 };
 
 export const getItemLocalStorage = (key: string): any => {
-   const item = localStorage.getItem(key);
-   if (item) {
+   try {
+       const item = localStorage.getItem(key);
+       if (!item) return null;
        const { value, expiry } = JSON.parse(item);
        if (!expiry || Date.now() < expiry) {
            return value;
        }
        localStorage.removeItem(key);
+   } catch {
+       // Older or inaccessible cache entries must not block loading the saved diagram.
    }
    return null;
 };

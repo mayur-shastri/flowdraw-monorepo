@@ -2,10 +2,9 @@ import { Clock, MoreHorizontal } from "lucide-react";
 import IconButton from "../Buttons/IconButton";
 import StarButton from "../Buttons/StarButton";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Connection, DrawElement } from "../../types";
-import { toast } from "sonner";
-import { supabase } from "../../utils/supabaseClient";
+import { diagramRequestTimeout, getSessionForLoad, readDiagramArrays } from "../../utils/diagramLoading";
 import CanvasPreview from "./CanvasPreview";
 import { useDiagramContext } from "../../contexts/DiagramContext/DiagramContext";
 import { useNavigate } from "react-router-dom";
@@ -17,13 +16,14 @@ const DrawingCard = ({ drawing }: any) => {
     const [connections, setConnections] = useState<Connection[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [date, setDate] = useState<string>("");
+    const previewRef = useRef<HTMLDivElement>(null);
 
     const {setCurrentDiagramIdPersistently}  = useDiagramContext();
     const navigate = useNavigate();
 
     const onClick = async () => {
         setCurrentDiagramIdPersistently(drawing.id);
-        navigate('/draw');
+        navigate(`/draw?id=${encodeURIComponent(drawing.id)}`);
     }
 
     const calculateDate = (isoDate: string) => {
@@ -42,37 +42,47 @@ const DrawingCard = ({ drawing }: any) => {
         return `${seconds}s ago`;
     };
 
-    const fetchDiagramDetails = async () => {
-        try {
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-            if (sessionError || !session) {
-                toast.error(sessionError?.message || 'User not authenticated');
-                return;
-            }
-
-            const accessToken = session.access_token;
-            axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
-
-            const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${drawing.id}`);
-            setElements(res.data.elements);
-            setConnections(res.data.connections);
-            setDate(calculateDate(res.data.updatedAt));
-        } catch (error) {
-            toast.error("Failed to load diagram preview.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
-        fetchDiagramDetails();
-    }, []);
+        const controller = new AbortController();
+        const fetchDiagramDetails = async () => {
+            try {
+                const { data: { session }, error } = await getSessionForLoad();
+                if (error || !session || controller.signal.aborted) return;
+                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${encodeURIComponent(drawing.id)}`, {
+                    signal: controller.signal,
+                    timeout: diagramRequestTimeout,
+                    headers: { Authorization: `Bearer ${session.access_token}` },
+                });
+                if (controller.signal.aborted) return;
+                const snapshot = readDiagramArrays(res.data.elements, res.data.connections);
+                setElements(snapshot.elements);
+                setConnections(snapshot.connections);
+                setDate(calculateDate(res.data.updatedAt));
+            } catch {
+                // Preview failures do not prevent opening the drawing.
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
+            }
+        };
+        const preview = previewRef.current;
+        const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            observer?.disconnect();
+            void fetchDiagramDetails();
+        });
+        if (observer && preview) observer.observe(preview);
+        else void fetchDiagramDetails();
+        return () => {
+            observer?.disconnect();
+            controller.abort();
+        };
+    }, [drawing.id]);
 
 
 
     return (
         <div onClick={onClick} className="group bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-slate-200/60 overflow-hidden">
-            <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden">
+            <div ref={previewRef} className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden">
                 {loading ? (
                     <div className="w-full h-full relative">
                         <div className="absolute inset-0 bg-white" />

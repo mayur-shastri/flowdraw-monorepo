@@ -26,7 +26,7 @@ const AuthProviderInner = ({ children }: { children: ReactNode }) => {
         return () => {
             subscription.unsubscribe();
         };
-    }, [user]);
+    }, []);
 
     const handleSignOut = async () => {
         localStorage.clear();

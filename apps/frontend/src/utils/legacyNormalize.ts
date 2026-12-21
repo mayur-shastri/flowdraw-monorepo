@@ -1,5 +1,13 @@
 import { defaultStyle } from "../constants";
-import type { Connection, DrawElement } from "../types";
+import type { Connection, DrawElement, Point } from "../types";
+
+const finite = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+function isPoint(value: unknown): value is Point {
+  if (!value || typeof value !== "object") return false;
+  const point = value as Partial<Point>;
+  return Number.isFinite(point.x) && Number.isFinite(point.y);
+}
 
 function asNumber(value: unknown, fallback: number): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -22,8 +30,24 @@ export function normalizeElement(raw: unknown): DrawElement | null {
   if (!raw || typeof raw !== "object") return null;
   const el = raw as Record<string, unknown>;
   if (typeof el.id !== "string" || typeof el.type !== "string") return null;
+  const x = finite(el.x);
+  const y = finite(el.y);
+  const width = finite(el.width);
+  const height = finite(el.height);
+  const geometry = el.type === "line" || el.type === "arrow"
+    ? {
+        startPoint: isPoint(el.startPoint) ? el.startPoint : { x, y },
+        endPoint: isPoint(el.endPoint) ? el.endPoint : { x: x + width, y: y + height },
+      }
+    : el.type === "freedraw"
+      ? { points: Array.isArray(el.points) ? el.points.filter(isPoint) : [] }
+      : {};
   return {
     ...(el as object),
+    ...geometry,
+    x, y, width, height,
+    angle: finite(el.angle),
+    text: typeof el.text === "string" ? el.text : undefined,
     style: { ...defaultStyle, ...((el.style as object) ?? {}) },
     version: asNumber(el.version, 0),
     versionNonce: asNumber(el.versionNonce, 0),

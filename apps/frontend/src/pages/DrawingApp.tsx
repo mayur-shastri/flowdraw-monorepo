@@ -13,6 +13,7 @@ import Toolbar from "../components/Toolbar/Toolbar";
 import ZoomPanel from "../components/ZoomPanel";
 import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
 import { normalizeConnection, normalizeElement } from "../utils/legacyNormalize";
+import { diagramRequestTimeout, getSessionForLoad, readDiagramArrays } from "../utils/diagramLoading";
 import { useDiagramContext } from "../contexts/DiagramContext/DiagramContext";
 import { useNavigate } from "react-router-dom";
 import { useWebsocketSignaling } from "../hooks/useWebsocketSignaling";
@@ -32,15 +33,12 @@ import {
 } from "../editor/layout";
 import type { SidePanelId } from "../editor/layout";
 import { useDiagramSave } from "../hooks/useDiagramSave";
-import { supabase } from "../utils/supabaseClient";
 import { toast } from "sonner";
 import axios from "axios";
 import Loading from "./Loading";
 import { mergeElements } from "../webrtc/mergeElements";
 import { mergeConnections } from "../webrtc/mergeConnections";
 import { alignElements, distributeElements, moveWithFrames } from "../utils/diagramOps";
-import { TECH_ICONS } from "../icons/techIcons";
-import { preloadIcons } from "../icons/iconImageCache";
 
 // TODO:
 // 1. Add support for UML Diagrams
@@ -64,6 +62,8 @@ function DrawingApp() {
     const { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef, peerCanEditRef, channelVersion } = useWebsocketSignaling();
 
     const [loading, setLoading] = useState<boolean>(true);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const [loadIssue, setLoadIssue] = useState<"cached" | "unavailable" | null>(null);
 
     const initializeElements = () => {
         if (!currentDiagramId) return [];
@@ -81,8 +81,8 @@ function DrawingApp() {
             : [];
     };
 
-    const [elements, setElements] = useState<DrawElement[]>(initializeElements);
-    const [connections, setConnections] = useState<Connection[]>(initializeConnections);
+    const [elements, setElements] = useState<DrawElement[]>([]);
+    const [connections, setConnections] = useState<Connection[]>([]);
     const [libraryOpen, setLibraryOpen] = useState(true);
 
     // Editor shell state: panel layout persists across reloads; canvas
@@ -98,15 +98,6 @@ function DrawingApp() {
     const [slashPos, setSlashPos] = useState<{ x: number; y: number } | null>(null);
     const cursorRef = useRef({ x: 0, y: 0 });
     const { save: saveDiagram, saving: savingDiagram } = useDiagramSave();
-
-    // Warm the component-glyph cache so icons paint on first render.
-    useEffect(() => {
-        const colors = Array.from(new Set(TECH_ICONS.map((d) => d.brandColor)));
-        void preloadIcons(
-            TECH_ICONS.map((d) => d.id),
-            colors
-        );
-    }, []);
 
     const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
     const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
@@ -567,31 +558,33 @@ function DrawingApp() {
 
     useEffect(() => {
         const controller = new AbortController();
+        const cachedElements = initializeElements();
+        const cachedConnections = initializeConnections();
         const getDiagramFromDatabase = async () => {
             try {
-                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-                if (sessionError || !session) {
-                    if (!controller.signal.aborted) navigate('/dashboard');
-                    return;
-                }
                 if (!currentDiagramId) {
-                    toast.error('No diagram selected');
+                    navigate("/dashboard", { replace: true });
                     return;
                 }
-                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${currentDiagramId}`, {
+                const { data: { session }, error: sessionError } = await getSessionForLoad();
+                if (controller.signal.aborted) return;
+                if (sessionError) throw sessionError;
+                if (!session) {
+                    navigate("/auth", { replace: true });
+                    return;
+                }
+                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${encodeURIComponent(currentDiagramId)}`, {
                     signal: controller.signal,
+                    timeout: diagramRequestTimeout,
                     headers: { Authorization: "Bearer " + session.access_token },
                 });
                 if (controller.signal.aborted) return;
 
-                // Old rows may carry NULL columns and legacy element shapes;
-                // anything unexpected falls through to the local-copy path.
                 const data = res.data && typeof res.data === "object" ? res.data : null;
-                if (!data || (data.elements !== undefined && !Array.isArray(data.elements))) {
+                if (!data || !["OWNER", "EDIT", "VIEW"].includes(data.accessLevel)) {
                     throw new Error("Unexpected diagram payload");
                 }
-                const elements = Array.isArray(data.elements) ? data.elements : [];
-                const connections = Array.isArray(data.connections) ? data.connections : [];
+                const { elements, connections } = readDiagramArrays(data.elements, data.connections);
 
                 setElements((prev: DrawElement[]): DrawElement[] => {
                     const mergedElements = mergeElements(data.accessLevel === "VIEW" ? [] : prev, elements, currentDiagramId);
@@ -613,7 +606,7 @@ function DrawingApp() {
                     navigate("/dashboard");
                     return;
                 }
-                toast.error("Could not load the diagram from the server. Showing the local copy.");
+                setLoadIssue(cachedElements.length || cachedConnections.length ? "cached" : "unavailable");
             } finally {
                 if (!controller.signal.aborted) setLoading(false);
             }
@@ -621,11 +614,12 @@ function DrawingApp() {
 
         setAccessLevel(null);
         setLoading(true);
-        setElements(initializeElements());
-        setConnections(initializeConnections());
+        setLoadIssue(null);
+        setElements(cachedElements);
+        setConnections(cachedConnections);
         void getDiagramFromDatabase();
         return () => controller.abort();
-    }, [currentDiagramId, navigate]);
+    }, [currentDiagramId, loadAttempt, navigate]);
 
     useEffect(() => {
         const trackCursor = (e: MouseEvent) => {
@@ -695,7 +689,13 @@ function DrawingApp() {
     ]);
 
     return (
-        loading ? <Loading /> :
+        loading ? <Loading /> : loadIssue === "unavailable" ? (
+            <main className="mx-auto max-w-md p-8">
+                <p role="alert">Could not load this diagram. Try again or return to your drawings.</p>
+                <button type="button" className="mt-4 underline" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button>
+                <button type="button" className="ml-4 underline" onClick={() => navigate("/dashboard")}>Back to drawings</button>
+            </main>
+        ) :
             <CanvasProvider
                 value={{
                     elements,
@@ -729,6 +729,12 @@ function DrawingApp() {
                 }}
             >
                 <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-gray-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+                    {loadIssue === "cached" && (
+                        <div role="status" className="bg-amber-100 px-4 py-2 text-sm text-amber-950">
+                            Showing the local copy while the server is unavailable.
+                            <button type="button" className="ml-2 underline" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button>
+                        </div>
+                    )}
                     <EditorHeader
                         diagramTitle={diagramTitle}
                         saveStatus={saveStatus}

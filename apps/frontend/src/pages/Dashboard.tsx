@@ -12,6 +12,7 @@ import DropDownNotificationItem from '../components/Dashboard/DropDownNotificati
 import { useAuthContext } from '../contexts/AuthContext/AuthContext';
 import axios from 'axios';
 import { supabase } from '../utils/supabaseClient';
+import { diagramRequestTimeout, getSessionForLoad } from '../utils/diagramLoading';
 import { useDiagramContext } from '../contexts/DiagramContext/DiagramContext';
 import { setItemLocalStorage } from '../utils/localStorage';
 import { toast } from 'sonner';
@@ -23,6 +24,13 @@ const STOCK_THUMBNAILS = [
     'https://images.pexels.com/photos/3184465/pexels-photo-3184465.jpeg?auto=compress&cs=tinysrgb&w=400',
     'https://images.pexels.com/photos/196644/pexels-photo-196644.jpeg?auto=compress&cs=tinysrgb&w=400'
 ];
+
+function withThumbnails(drawings: { thumbnail?: string }[] = []) {
+    return drawings.map((drawing, index) => ({
+        ...drawing,
+        thumbnail: drawing.thumbnail || STOCK_THUMBNAILS[index % STOCK_THUMBNAILS.length],
+    }));
+}
 
 const Dashboard = () => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -50,45 +58,36 @@ const Dashboard = () => {
     ];
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchData = async () => {
-            setLoading(true);
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-            if (sessionError || !session) {
-                toast.error(sessionError?.message || 'User not authenticated');
-                setLoading(false);
-                return;
-            }
-            const accessToken = session.access_token;
-            axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
-
             try {
-
-                // User's own diagrams
-                const userRes = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get-diagrams`);
-                setUserDrawings(
-                    (userRes.data || []).map((d: any, i: number) => ({
-                        ...d,
-                        thumbnail: d.thumbnail || STOCK_THUMBNAILS[i % STOCK_THUMBNAILS.length],
-                    }))
-                );
-
-                // Collaborations
-                const collabRes = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get-collaborations`);
-                setRecentCollaborations(
-                    (collabRes.data || []).map((d: any, i: number) => ({
-                        ...d,
-                        thumbnail: d.thumbnail || STOCK_THUMBNAILS[i % STOCK_THUMBNAILS.length],
-                    }))
-                );
-
-            } catch (err: any) {
-                toast.error(err.message || "Failed to fetch dashboard data");
+                const { data: { session }, error } = await getSessionForLoad();
+                if (controller.signal.aborted) return;
+                if (error || !session) throw error ?? new Error("User not authenticated");
+                const config = {
+                    headers: { Authorization: "Bearer " + session.access_token },
+                    timeout: diagramRequestTimeout,
+                    signal: controller.signal,
+                };
+                const [owned, shared] = await Promise.allSettled([
+                    axios.get(import.meta.env.VITE_BACKEND_URL + "/diagrams/get-diagrams", config),
+                    axios.get(import.meta.env.VITE_BACKEND_URL + "/diagrams/get-collaborations", config),
+                ]);
+                if (controller.signal.aborted) return;
+                if (owned.status === "fulfilled") setUserDrawings(withThumbnails(owned.value.data));
+                if (shared.status === "fulfilled") setRecentCollaborations(withThumbnails(shared.value.data));
+                if (owned.status === "rejected" || shared.status === "rejected") {
+                    toast.error("Could not load all drawings");
+                }
+            } catch {
+                if (!controller.signal.aborted) toast.error("Failed to fetch dashboard data");
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
 
-        fetchData();
+        void fetchData();
+        return () => controller.abort();
     }, []);
 
     const handleNewDrawing = async () => {
@@ -108,7 +107,7 @@ const Dashboard = () => {
             setItemLocalStorage(response.data.id, []);
             setCurrentDiagramIdPersistently(response.data.id);
             toast.success(response.data.message || 'New drawing created successfully');
-            navigate('/draw');
+            navigate(`/draw?id=${encodeURIComponent(response.data.id)}`);
         } catch (error: any) {
             toast.error(error.message || 'Error creating new drawing');
         }
