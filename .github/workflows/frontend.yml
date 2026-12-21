@@ -11,11 +11,6 @@ on:
       - '.nvmrc'
       - '.dockerignore'
       - 'deploy/docker/Dockerfile.frontend'
-      - 'deploy/compose*.yml'
-      - 'deploy/.env.example'
-      - 'deploy/promote.sh'
-      - '.github/workflows/promote.yml'
-      - 'deploy/edge/**'
       - 'deploy/smoke-image.sh'
       - '.github/workflows/check-app.yml'
       - '.github/workflows/frontend.yml'
@@ -30,4 +25,5 @@ jobs:
     with:
       app: frontend
       image: flowdraw-web
+      production_service: web
     secrets: inherit

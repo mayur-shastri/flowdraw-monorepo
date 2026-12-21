@@ -1,0 +1,27 @@
+name: Validate release tooling
+on:
+  pull_request:
+    paths:
+      - 'deploy/release.sh'
+      - 'deploy/compose.ghcr.yml'
+      - 'deploy/tests/**'
+      - '.github/workflows/release-tests.yml'
+      - '.github/workflows/rollback.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/release.sh'
+      - 'deploy/compose.ghcr.yml'
+      - 'deploy/tests/**'
+      - '.github/workflows/release-tests.yml'
+      - '.github/workflows/rollback.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n deploy/release.sh && bash deploy/tests/release.test.sh

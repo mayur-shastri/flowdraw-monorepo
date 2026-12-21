@@ -1,14 +1,50 @@
-# Production cutover ? Phase 2D
+# Production cutover
 
-## Verified host layout
+Main authorizes automatic web and API deployment. Before enabling this version of the workflows on main, set up the VPS release tools and credentials once. Rehearse on a separate Compose project and restored database, verify old and new image compatibility, and disable the legacy deployment workflows so they cannot replace monorepo containers. Any database migration is a separate, explicitly planned operation.
 
-The VPS runs a configuration-only deployment in `/opt/flowdraw`. Its current files are `.env`, `compose.yml`, `edge.compose.yml`, and `edge.Caddyfile`. Compose project `flowdraw` owns `web`, `api`, `db`, and `redis`. The shared `flowdraw-edge-1` is managed separately with the same project name and joins `flowdraw_default` and `filevault_app`. It terminates TLS for FlowDraw and FileVault. FlowDraw's web service keeps `127.0.0.1:8082:80`. PostgreSQL uses `flowdraw_pgdata`. Redis has an anonymous `/data` volume and AOF disabled. MCP and agent services are absent.
+## One-time VPS setup
 
-## Rehearsal and release preparation
+The deployment user needs Docker access, write access to `/opt/flowdraw` and its release files, Bash, `flock` (util-linux), and curl. Keep the existing `compose.yml`, `.env`, and edge files. The existing `release.env` already contains the verified legacy web and API digests. Retain both images in GHCR for emergency recovery.
 
-1. Use the existing VPS `compose.yml` as the production base. `deploy/compose.yml` is for local or disposable rehearsal use. Rehearse with an isolated project name, loopback port, and restored backup. Verify both old and new images with the restored schema and rehearse a rollback after a new save. Apply any approved compatible migration explicitly after restoring and before changing the API. Production application promotion does not run migrations.
-2. Download the `flowdraw-deploy-<commit-sha>` artifact from the trusted configuration workflow. Check `REVISION` and the artifact checksums. At the approved change window, transfer only `REVISION`, `SHA256SUMS`, `promote.sh`, `compose.ghcr.yml` and `compose.mcp.yml` to `/opt/flowdraw/releases/<commit-sha>/` over the approved SSH or SFTP path. Keep the staged directory protected from other users. The manual workflow checks both the selected commit and the bundle checksums before executing the script. The existing VPS files and edge are not copied from the repository.
-3. Seed `/opt/flowdraw/release.env` separately from runtime `.env`. Use plain `WEB_IMAGE=` and `API_IMAGE=` assignments with the complete previously verified `ghcr.io/...@sha256:...` references. Verify each seed against the running container's image ID, and retain the old images. On the first release these will normally be digests for `flowdraw-frontend` and `flowdraw-backend`. Omit `MCP_IMAGE` for the current deployment. Store no credentials in the manifest.
-4. Obtain explicit cutover approval, take a verified backup, and disable legacy workflows that can overwrite FlowDraw releases. Confirm the production environment gate and candidate digest. Use the manual workflow to promote one service at a time. Verify sign-in, diagram open/save, collaboration, frontend routing, and FileVault availability. MCP is optional and requires its own approved selection. The agent package name is reserved for a future implementation.
+From the monorepo checkout, run these commands in Bash with the same SSH account configured for Actions:
 
-The promotion command overlays only app image definitions onto the existing Compose project, retains the loopback bind and network, and selects one application with `--no-deps --no-build`. It uses the existing `.env` and does not include or reconcile the edge Compose file. Keep the shared edge, database, and Redis running. Project-wide teardown and orphan removal are outside the release procedure. See [rollback](ROLLBACK.md) and [GHCR and workflow settings](SECRETS.md).
+```bash
+VPS=deployment-user@vps-host
+stage=$(ssh "$VPS" 'mktemp -d /tmp/flowdraw-release.XXXXXX')
+scp deploy/release.sh deploy/compose.ghcr.yml "$VPS:$stage/"
+ssh "$VPS" bash -s -- "$stage" <<'VPS_SETUP'
+set -euo pipefail
+stage=$1
+cd /opt/flowdraw
+test -w . && test -r .env && test -r compose.yml && test -r release.env
+command -v flock curl >/dev/null
+docker compose version
+install -d -m 0750 deploy
+install -d -m 0700 release-history
+exec 9>release-history/flowdraw.lock
+flock -w 1800 9
+if [[ ! -f release-history/legacy.env ]]; then
+    grep -E '^WEB_IMAGE=ghcr\.io/mayur-shastri/flowdraw-frontend@sha256:[0-9a-f]{64}$' release.env >/dev/null
+    grep -E '^API_IMAGE=ghcr\.io/mayur-shastri/flowdraw-backend@sha256:[0-9a-f]{64}$' release.env >/dev/null
+    # Save only the exact verified bootstrap references.
+    grep -E '^(WEB|API)_IMAGE=' release.env > release-history/legacy.env.new
+    chmod 0600 release-history/legacy.env.new
+    mv release-history/legacy.env.new release-history/legacy.env
+fi
+bash -n "$stage/release.sh"
+install -m 0750 "$stage/release.sh" deploy/release.sh.new
+install -m 0640 "$stage/compose.ghcr.yml" deploy/compose.ghcr.yml.new
+mv deploy/compose.ghcr.yml.new deploy/compose.ghcr.yml
+mv deploy/release.sh.new deploy/release.sh
+rm -- "$stage/release.sh" "$stage/compose.ghcr.yml"
+rmdir -- "$stage"
+VPS_SETUP
+```
+
+The setup command only installs files. Rerun it from the reviewed checkout when `release.sh` or `compose.ghcr.yml` changes. It retains the original bootstrap references. Application commits reuse the installed tooling, and old per-commit bundle directories are no longer used. Configure the [Actions and GHCR credentials](SECRETS.md) before merging the automatic deployment workflow.
+
+## What the first and subsequent deployments do
+
+The VPS still runs Compose project `flowdraw` from `/opt/flowdraw`. The script overlays the selected image on the existing configuration and recreates that service with `--no-deps`. Web keeps `127.0.0.1:8082:80`, while PostgreSQL keeps `flowdraw_pgdata`. Redis, the shared Caddy edge, the existing networks, and FileVault remain outside application recreation. MCP and the embedded agent have no production deployment path.
+
+The API overlay starts `node dist/index.js` in either image family. This bypasses the legacy image's automatic migration wrapper even during emergency restoration. Verify authenticated browser flows, collaboration, and FileVault routing during the first cutover. [Rollback](ROLLBACK.md)

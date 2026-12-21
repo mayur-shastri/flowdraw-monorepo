@@ -1,7 +1,6 @@
-# First push checklist
+# Main deployment checklist
 
-- Review the redacted local history scan. The retained tracked env files are templates. Keep real env files, the VPS release manifest, credentials and scanner output out of the repository. The frontend npm lockfile remains for its standalone Render descriptor.
-- Use the proposed repository slug `flowdraw` under `mayur-shastri` if that is the intended owner. `flowdraw-monorepo` also works. The workflows derive GHCR ownership from the repository owner and use fixed package names, so either slug is compatible. Confirm availability and permissions before configuring the remote.
-- Enable Actions under the repository's policy and set only the build-time inputs described in [release configuration](SECRETS.md). Leave the production enable variable unset or false. Keep VPS secrets out of initial setup.
-- On the first push creating `main`, four workflows start. **Validate frontend**, **Validate backend**, and **Validate mcp** each call **Validate app and publish image**, run app checks and isolated image smoke tests, and, on success, publish their SHA-tagged image and digest artifact. **Build deployment configuration bundle** runs the mocked deployment test and uploads the versioned configuration artifact. The reusable workflow has no independent push trigger. The production workflow is manual-dispatch only and additionally requires `main`, the explicit enable variable, and the `production` environment.
-- Check the four run results, record the digest artifacts, and check package visibility and future VPS pull access. Production promotion remains a separate Phase 2D activity.
+1. Set up the [VPS release tools](CUTOVER.md), retain the verified legacy digests, and complete an isolated cutover rehearsal.
+2. Configure the [GitHub Actions and GHCR settings](SECRETS.md). Protect main with PR checks and turn off legacy deployment workflows before allowing the new workflows to deploy.
+3. PRs run validation only. Main pushes run the independent web, API, and MCP workflows. Each selects affected application inputs, validates them, builds and smoke-tests the image, and publishes the commit SHA tag and digest. Successful web and API publication passes the digest directly to automatic CD. MCP remains CI-only.
+4. Check the deployment result, image identity and commit in `/opt/flowdraw/release.env`, and application behavior. Use the manual [rollback workflow](ROLLBACK.md) if needed.

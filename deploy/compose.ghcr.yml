@@ -4,3 +4,6 @@ services:
     image: ${WEB_IMAGE:?WEB_IMAGE is required}
   api:
     image: ${API_IMAGE:?API_IMAGE is required}
+    # Both image families ship dist/index.js. Bypass the legacy migration-on-start wrapper.
+    entrypoint: ["node"]
+    command: ["dist/index.js"]

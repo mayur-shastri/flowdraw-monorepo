@@ -11,11 +11,6 @@ on:
       - '.nvmrc'
       - '.dockerignore'
       - 'deploy/docker/Dockerfile.backend'
-      - 'deploy/compose*.yml'
-      - 'deploy/.env.example'
-      - 'deploy/promote.sh'
-      - '.github/workflows/promote.yml'
-      - 'deploy/edge/**'
       - 'deploy/smoke-image.sh'
       - '.github/workflows/check-app.yml'
       - '.github/workflows/backend.yml'
@@ -30,4 +25,5 @@ jobs:
     with:
       app: backend
       image: flowdraw-api
+      production_service: api
     secrets: inherit

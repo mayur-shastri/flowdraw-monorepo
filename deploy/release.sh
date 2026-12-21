@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+action=${1:-}
+service=${2:-}
+order=${3:-}
+candidate=${4:-}
+commit=${5:-}
+case "$action" in deploy|rollback) ;; *) fail 'Use deploy or rollback' ;; esac
+case "$service" in web|api) ;; *) fail 'Select web or api' ;; esac
+[[ "$order" =~ ^[1-9][0-9]{0,9}$ ]] || fail 'Expected the ancestor count of the main commit'
+if [[ "$action" == deploy ]]; then
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail 'Expected a full application Git SHA'
+fi
+
+root=${FLOWDRAW_ROOT:-/opt/flowdraw}
+project=${COMPOSE_PROJECT:-flowdraw}
+smoke_origin=${SMOKE_ORIGIN:-http://127.0.0.1:8082}
+smoke_host=${SMOKE_HOST:-flowdraw.mayurshastri.xyz}
+owner=${REGISTRY_OWNER:?Set the monorepo GHCR owner}
+owner=${owner,,}
+tools=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+manifest="$root/release.env"
+history="$root/release-history"
+[[ "$root" = /* && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+[[ "$owner" =~ ^[a-z0-9-]+$ && "$smoke_host" =~ ^[a-zA-Z0-9.-]+$ ]]
+[[ "$smoke_origin" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]
+[[ -f "$root/.env" && -f "$root/compose.yml" && -f "$manifest" ]]
+mkdir -p -- "$history"
+exec 9>"$history/$project.lock"
+flock -w 1800 9 || fail 'Timed out waiting for the production release lock'
+
+read_manifest() {
+    local -n entries=$1
+    local key value
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        case "$key" in
+            WEB_IMAGE|API_IMAGE|WEB_COMMIT|API_COMMIT|WEB_PREVIOUS_IMAGE|API_PREVIOUS_IMAGE|WEB_PREVIOUS_COMMIT|API_PREVIOUS_COMMIT) ;;
+            ''|\#*) continue ;;
+            *) fail 'Unknown release manifest key' ;;
+        esac
+        [[ ! -v entries[$key] ]] || fail "Duplicate release manifest key $key"
+        entries[$key]=$value
+    done < "$2"
+}
+
+declare -A state=() legacy=()
+read_manifest state "$manifest"
+if [[ -f "$history/legacy.env" ]]; then read_manifest legacy "$history/legacy.env"; fi
+digest='@sha256:[a-f0-9]{64}$'
+is_monorepo_image() { [[ "$2" =~ ^ghcr\.io/$owner/flowdraw-$1$digest ]]; }
+is_allowed_image() {
+    is_monorepo_image "$1" "$2" ||
+        [[ "$2" =~ ^ghcr\.io/[a-z0-9-]+/[a-z0-9-]+$digest && "$2" == "${legacy[${1^^}_IMAGE]:-}" ]]
+}
+
+for app in web api; do
+    is_allowed_image "$app" "${state[${app^^}_IMAGE]:-}" || fail "Invalid current image for $app"
+    if [[ -v state[${app^^}_PREVIOUS_IMAGE] ]]; then
+        is_allowed_image "$app" "${state[${app^^}_PREVIOUS_IMAGE]}" || fail "Invalid previous image for $app"
+    fi
+done
+
+watermark="$history/$project.$service.order"
+last_order=0
+if [[ -f "$watermark" ]]; then read -r last_order < "$watermark"; fi
+[[ "$last_order" =~ ^(0|[1-9][0-9]{0,9})$ ]] || fail 'Invalid release ordering state'
+if [[ "$action" == deploy ]] && (( order <= last_order )); then
+    printf 'Skipping stale or already attempted %s deployment at main position %s (recorded %s)\n' "$service" "$order" "$last_order"
+    exit 0
+fi
+if [[ "$action" == rollback ]] && (( order < last_order )); then
+    fail "A newer $service release was attempted. Dispatch rollback again from current main."
+fi
+
+export WEB_IMAGE=${state[WEB_IMAGE]} API_IMAGE=${state[API_IMAGE]}
+export COMPOSE_IGNORE_ORPHANS=true COMPOSE_REMOVE_ORPHANS=false
+base=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" -f "$root/compose.yml")
+compose=("${base[@]}" -f "$tools/compose.ghcr.yml")
+configured=$("${base[@]}" config --services)
+for required in web api db redis; do
+    grep -Fxq "$required" <<< "$configured" || fail "Expected $required in Compose project $project"
+done
+if [[ "$service" == api ]]; then
+    for required in db redis; do
+        running=$("${base[@]}" ps -q "$required")
+        [[ -n "$running" ]] || fail "Required service $required is not running in Compose project $project"
+    done
+fi
+
+key=${service^^}
+current=${state[${key}_IMAGE]}
+if [[ "$action" == rollback && -z "$candidate" ]]; then
+    # A missing, stopped, unhealthy, or unverified container needs the last verified image.
+    candidate=$current
+    container=$("${compose[@]}" ps -q "$service")
+    if [[ -n "$container" ]] &&
+        expected=$(docker image inspect --format '{{.Id}}' "$current" 2>/dev/null) &&
+        [[ $(docker inspect --format '{{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container") =~ ^"$expected running "(healthy|none)$ ]]; then
+        candidate=${state[${key}_PREVIOUS_IMAGE]:-}
+        [[ -n "$candidate" ]] || fail "No previous verified image for $service. Supply an explicit digest."
+    fi
+fi
+if [[ "$action" == deploy ]]; then
+    is_monorepo_image "$service" "$candidate" || fail 'Expected a monorepo image digest'
+else
+    is_allowed_image "$service" "$candidate" || fail 'Expected a monorepo image digest or the exact preserved bootstrap digest'
+fi
+
+case "$service" in web) WEB_IMAGE=$candidate ;; api) API_IMAGE=$candidate ;; esac
+"${compose[@]}" config --quiet
+receipt=$(mktemp "$history/$project.$service.XXXXXX")
+cp -- "$manifest" "$receipt"
+printf 'Previous release manifest: %s\n' "$receipt"
+
+# Fence older main commits before pulling or applying a candidate, even if the attempt fails.
+# A rollback fences all pushes through the main revision from which it was dispatched.
+next=$(mktemp "$history/.order.XXXXXX")
+trap 'rm -f -- "$next"' EXIT
+printf '%s\n' "$order" > "$next"
+mv -- "$next" "$watermark"
+
+report_failure() {
+    local containers container
+    printf '%s for %s\n' "$1" "$service"
+    printf 'Last verified image: %s\nAttempted image: %s\nRollback receipt: %s\n' "$current" "$candidate" "$receipt"
+    if containers=$("${compose[@]}" ps --all --quiet "$service" 2>/dev/null); then
+        if [[ -z "$containers" ]]; then
+            printf 'Actual container: missing\n'
+        else
+            while IFS= read -r container; do
+                docker inspect --format 'Actual container: {{.Id}} status={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} exit={{.State.ExitCode}} image_id={{.Image}} image_ref={{.Config.Image}}' "$container" 2>/dev/null ||
+                    printf 'Actual container: %s (status and image unavailable)\n' "$container"
+            done <<< "$containers"
+        fi
+    else
+        printf 'Actual container: status and image unavailable\n'
+    fi
+    printf 'Manual rollback inputs: service=%s image=%s\n' "$service" "$current"
+}
+
+if ! "${compose[@]}" pull "$service"; then
+    if [[ "$action" != rollback ]] || ! docker image inspect --format '{{.Id}}' "$candidate" >/dev/null 2>&1; then
+        report_failure 'Image pull failed' >&2
+        exit 1
+    fi
+    printf 'Using cached rollback digest %s\n' "$candidate"
+fi
+bootstrap=false
+if [[ "$candidate" == "${legacy[${key}_IMAGE]:-}" ]]; then
+    bootstrap=true
+    commit=legacy
+else
+    revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$candidate") ||
+        { report_failure 'Image metadata unavailable' >&2; exit 1; }
+    if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || ( "$action" == deploy && "$revision" != "$commit" ) ]]; then
+        report_failure 'Image Git revision verification failed' >&2
+        exit 1
+    fi
+    commit=$revision
+fi
+"${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate "$service" || {
+    status=$?
+    report_failure 'Candidate startup failed' >&2
+    exit "$status"
+}
+
+smoke() {
+    local container expected body
+    container=$("${compose[@]}" ps -q "$service") || return
+    [[ -n "$container" ]] || return
+    expected=$(docker image inspect --format '{{.Id}}' "$candidate") || return
+    [[ $(docker inspect --format '{{.Image}}' "$container") == "$expected" ]] || return
+    if [[ "$service" == web ]]; then
+        body=$(curl -fsS --max-time 5 -H "Host: $smoke_host" "$smoke_origin/auth/callback") || return
+        grep -qi '<!doctype html>' <<< "$body" || return
+        if [[ "$bootstrap" == false ]]; then
+            [[ $(curl -sS --max-time 5 -H "Host: $smoke_host" -o /dev/null -w '%{http_code}' -X POST "$smoke_origin/mcp/diagram/generate") == 410 ]]
+        fi
+    elif [[ "$bootstrap" == true ]]; then
+        docker exec "$container" wget -q -T 5 -O /dev/null http://127.0.0.1:5000/
+    else
+        docker exec "$container" wget -q -T 5 -O /dev/null http://127.0.0.1:5000/health/ready
+    fi
+}
+
+verified=false
+for _ in {1..30}; do
+    if smoke; then verified=true; break; fi
+    sleep 2
+done
+if [[ "$verified" != true ]]; then
+    report_failure 'Readiness verification failed' >&2
+    exit 1
+fi
+
+if [[ "$candidate" != "$current" ]]; then
+    state[${key}_PREVIOUS_IMAGE]=$current
+    state[${key}_PREVIOUS_COMMIT]=${state[${key}_COMMIT]:-legacy}
+fi
+state[${key}_IMAGE]=$candidate
+state[${key}_COMMIT]=$commit
+next=$(mktemp "$root/.release.XXXXXX")
+for field in WEB API; do
+    for suffix in IMAGE COMMIT PREVIOUS_IMAGE PREVIOUS_COMMIT; do
+        entry=${field}_${suffix}
+        if [[ -v state[$entry] ]]; then printf '%s=%s\n' "$entry" "${state[$entry]}"; fi
+    done
+done > "$next"
+mv -- "$next" "$manifest"
+printf '%s verified for %s: %s (commit %s). Previous manifest: %s\n' "$action" "$service" "$candidate" "$commit" "$receipt"

@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+tools=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+root=$(mktemp -d)
+mkdir "$root/bin" "$root/release-history"
+cleanup() {
+    if [[ -n "${first:-}" ]]; then
+        touch "$root/resume.signal" "$root/done.signal"
+        wait "$first" || true
+        if [[ -n "${second:-}" ]]; then wait "$second" || true; fi
+    fi
+    rm -f -- "$root/bin/"* "$root/release-history/"* "$root/"*.env "$root/.env" "$root/compose.yml" \
+        "$root/"*.container "$root/"*.log "$root/"*.signal
+    rmdir -- "$root/bin" "$root/release-history" "$root"
+}
+trap cleanup EXIT
+touch "$root/.env" "$root/compose.yml"
+export FLOWDRAW_ROOT=$root REGISTRY_OWNER=test-owner
+export MOCK_REAL_SLEEP=$(command -v sleep)
+
+# Run real flock on Linux CI. On Git Bash, model the held lock for the blocking regression.
+if ! command -v flock >/dev/null; then
+    cat > "$root/bin/flock" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == '-w 1800 9' ]]
+if [[ "${MOCK_WAIT:-}" == yes ]]; then
+    while [[ ! -f "$FLOWDRAW_ROOT/done.signal" ]]; do "$MOCK_REAL_SLEEP" 0.05; done
+fi
+MOCK
+fi
+printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/sleep"
+cat > "$root/bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+root=$FLOWDRAW_ROOT
+if [[ "$1" == compose ]]; then
+    case " $* " in
+        *' config --services '*) printf '%s\n' web api db redis ;;
+        *' config --quiet '*) ;;
+        *' ps -q '*|*' ps --all --quiet '*)
+            app=${!#}
+            case "$app" in
+                db|redis) [[ "${MOCK_STOPPED_DEP:-}" == "$app" ]] || printf '%s\n' "$app" ;;
+                *)
+                    if [[ -f "$root/$app.container" ]]; then
+                        read -r image status < "$root/$app.container"
+                        if [[ "$*" == *' ps --all --quiet '* || "$status" == running || "$status" == unhealthy ]]; then
+                            printf '%s\n' "$app"
+                        fi
+                    fi
+                    ;;
+            esac
+            ;;
+        *' pull '*)
+            printf 'pull %s\n' "${!#}" >> "$root/operations.log"
+            [[ "${MOCK_PULL_FAIL:-}" != yes ]]
+            ;;
+        *' up -d --no-deps --no-build --pull never --force-recreate '*)
+            app=${!#}
+            key=${app^^}_IMAGE
+            printf 'up %s %s\n' "$app" "${!key}" >> "$root/operations.log"
+            case "${MOCK_START:-}" in
+                fail)
+                    printf '%s exited\n' "${!key}" > "$root/$app.container"
+                    exit 17
+                    ;;
+                unhealthy) printf '%s unhealthy\n' "${!key}" > "$root/$app.container" ;;
+                *) printf '%s running\n' "${!key}" > "$root/$app.container" ;;
+            esac
+            if [[ "${MOCK_BLOCK:-}" == yes ]]; then
+                touch "$root/entered.signal"
+                while [[ ! -f "$root/resume.signal" ]]; do "$MOCK_REAL_SLEEP" 0.05; done
+            fi
+            ;;
+        *) exit 8 ;;
+    esac
+elif [[ "$1 $2" == 'image inspect' ]]; then
+    image=${!#}
+    case "$4" in
+        *org.opencontainers.image.revision*)
+            sha=${image##*:}
+            printf '%s\n' "${sha:0:40}"
+            ;;
+        *) printf '%s\n' "$image" ;;
+    esac
+elif [[ "$1" == inspect ]]; then
+    app=${!#}
+    read -r image status < "$root/$app.container"
+    case "$3" in
+        'Actual container:'*) printf 'Actual container: %s status=%s image_id=%s\n' "$app" "$status" "$image" ;;
+        '{{.Image}}') printf '%s\n' "$image" ;;
+        *)
+            if [[ "$status" == unhealthy ]]; then printf '%s running unhealthy\n' "$image"
+            else printf '%s %s none\n' "$image" "$status"; fi
+            ;;
+    esac
+elif [[ "$1" == exec && "$*" == *127.0.0.1:5000* ]]; then
+    read -r image status < "$root/api.container"
+    printf 'probe %s\n' "${!#}" >> "$root/probes.log"
+    [[ "$status" == running ]]
+else
+    exit 9
+fi
+MOCK
+cat > "$root/bin/curl" <<'MOCK'
+#!/usr/bin/env bash
+case "${!#}" in
+    */auth/callback) printf '<!doctype html>' ;;
+    */mcp/diagram/generate) printf '410' ;;
+    *) exit 9 ;;
+esac
+MOCK
+chmod +x "$root/bin/"*
+export PATH="$root/bin:$PATH"
+
+digest() { printf '%64s' '' | tr ' ' "$1"; }
+web() { printf 'ghcr.io/test-owner/flowdraw-web@sha256:%s' "$(digest "$1")"; }
+api() { printf 'ghcr.io/test-owner/flowdraw-api@sha256:%s' "$(digest "$1")"; }
+revision() { printf '%.40s' "$(digest "$1")"; }
+release() { bash "$tools/release.sh" "$@"; }
+deploy() { release deploy "$1" "$2" "$("$1" "$3")" "$(revision "$3")"; }
+assert_manifest() { grep -Fxq "$1" "$root/release.env"; }
+assert_api() { grep -Fxq "$1 running" "$root/api.container"; }
+assert_web() { grep -Fxq "$1 running" "$root/web.container"; }
+
+legacy_web="ghcr.io/legacy/flowdraw-frontend@sha256:$(digest a)"
+legacy_api="ghcr.io/legacy/flowdraw-backend@sha256:$(digest b)"
+printf 'WEB_IMAGE=%s\nAPI_IMAGE=%s\n' "$legacy_web" "$legacy_api" > "$root/release.env"
+cp "$root/release.env" "$root/release-history/legacy.env"
+printf '%s running\n' "$legacy_web" > "$root/web.container"
+printf '%s running\n' "$legacy_api" > "$root/api.container"
+
+# Independent automatic deployment and first-cutover rollback.
+deploy web 10 1
+assert_manifest "WEB_COMMIT=$(revision 1)"
+assert_manifest "WEB_PREVIOUS_IMAGE=$legacy_web"
+assert_api "$legacy_api"
+release rollback web 10
+assert_web "$legacy_web"
+deploy web 11 2
+deploy api 12 3
+assert_manifest "API_IMAGE=$(api 3)"
+assert_manifest "API_COMMIT=$(revision 3)"
+assert_web "$(web 2)"
+
+# Report readiness failure, preserve the manifest, and never auto-reapply the previous digest.
+cp "$root/release.env" "$root/before.env"
+if MOCK_START=unhealthy deploy api 14 4 > "$root/failure.log" 2>&1; then exit 1; fi
+grep -Fq 'Readiness verification failed for api' "$root/failure.log"
+grep -Fq "Last verified image: $(api 3)" "$root/failure.log"
+grep -Fq "Attempted image: $(api 4)" "$root/failure.log"
+grep -Fq "status=unhealthy image_id=$(api 4)" "$root/failure.log"
+grep -Fq "Manual rollback inputs: service=api image=$(api 3)" "$root/failure.log"
+receipt=$(sed -n 's/^Rollback receipt: //p' "$root/failure.log")
+cmp "$root/before.env" "$receipt"
+cmp "$root/before.env" "$root/release.env"
+grep -Fxq "$(api 4) unhealthy" "$root/api.container"
+deploy api 13 5
+deploy api 14 4
+grep -Fxq "$(api 4) unhealthy" "$root/api.container"
+release rollback api 15
+assert_api "$(api 3)"
+cmp "$root/before.env" "$root/release.env"
+
+# After a verified release, the default is its predecessor. Historical overrides read OCI metadata.
+deploy api 16 6
+release rollback api 17
+assert_api "$(api 3)"
+assert_manifest "API_PREVIOUS_IMAGE=$(api 6)"
+MOCK_PULL_FAIL=yes release rollback api 17 "$(api 6)"
+assert_api "$(api 6)"
+assert_manifest "API_COMMIT=$(revision 6)"
+if release rollback api 17 "ghcr.io/legacy/flowdraw-backend@sha256:$(digest c)"; then exit 1; fi
+
+# Crash and missing-container recovery both restore the last verified digest.
+cp "$root/release.env" "$root/before.env"
+status=0
+MOCK_START=fail deploy api 18 7 > "$root/failure.log" 2>&1 || status=$?
+[[ "$status" == 17 ]]
+grep -Fq 'Candidate startup failed for api' "$root/failure.log"
+cmp "$root/before.env" "$root/release.env"
+release rollback api 18
+assert_api "$(api 6)"
+rm -f -- "$root/api.container"
+release rollback api 19
+assert_api "$(api 6)"
+if MOCK_STOPPED_DEP=db release rollback api 19 "$legacy_api"; then exit 1; fi
+assert_api "$(api 6)"
+release rollback api 19 "$legacy_api"
+assert_api "$legacy_api"
+grep -Fxq 'probe http://127.0.0.1:5000/' "$root/probes.log"
+assert_web "$(web 2)"
+if release deploy mcp 20 "$(api 7)" "$(revision 7)"; then exit 1; fi
+
+# Hold a deploy inside Compose while a manual rollback waits for the same VPS lock.
+# After release, rollback selects the predecessor from the newly verified manifest.
+(MOCK_BLOCK=yes deploy api 21 8 > "$root/first.log" 2>&1; touch "$root/done.signal") &
+first=$!
+for _ in {1..100}; do
+    [[ ! -f "$root/entered.signal" ]] || break
+    "$MOCK_REAL_SLEEP" 0.05
+done
+[[ -f "$root/entered.signal" ]]
+(MOCK_WAIT=yes release rollback api 22 > "$root/second.log" 2>&1) &
+second=$!
+"$MOCK_REAL_SLEEP" 0.25
+kill -0 "$second"
+grep -Fxq "$(api 8) running" "$root/api.container"
+touch "$root/resume.signal"
+wait "$first"
+wait "$second"
+assert_api "$legacy_api"
+deploy api 22 9
+assert_api "$legacy_api"
+assert_manifest "API_PREVIOUS_IMAGE=$(api 8)"
+assert_manifest "WEB_IMAGE=$(web 2)"
+printf 'Release regression tests passed\n'
