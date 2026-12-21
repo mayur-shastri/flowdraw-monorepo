@@ -265,7 +265,7 @@ export default function Dashboard() {
             return <article key={doc.id} className="fd-doc">
               <Link to={`/draw?id=${encodeURIComponent(doc.id)}`} className="fd-doc-link">
                 {view === "grid" && <div className="fd-doc-preview" aria-hidden="true">
-                  {preview?.elements.some(element => !element.isDeleted) || preview?.connections.length ?
+                  {preview?.elements.some(element => !element.isDeleted) ?
                     <CanvasPreview elements={preview.elements} connections={preview.connections} /> :
                     <span>{preview ? "Blank canvas" : previewFailed || previewReady ? "Preview unavailable" : "Loading preview…"}</span>}
                 </div>}

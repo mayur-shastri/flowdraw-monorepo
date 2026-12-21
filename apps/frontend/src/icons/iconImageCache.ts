@@ -65,7 +65,7 @@ export function getIconImage(iconId: string | undefined, color: string): HTMLIma
       },
       () => {
         pending.delete(key);
-        emit();
+        // No pixels changed. Emitting here would immediately retry on repaint.
         throw new Error("icon decode failed");
       }
     );
