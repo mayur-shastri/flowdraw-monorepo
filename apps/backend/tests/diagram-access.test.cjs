@@ -224,3 +224,36 @@ test("marking notifications read is recipient scoped and leaves invitation statu
         prisma.collabInvitation.updateMany = originalUpdate;
     }
 });
+
+test("account provisioning reuses provider identity and never links a matching email", async () => {
+    const { Prisma } = require("../generated/prisma");
+    const originalAuth = supabase.auth.getUser;
+    const originalFind = prisma.user.findUnique;
+    const originalCreate = prisma.user.create;
+    try {
+        supabase.auth.getUser = async id => ({
+            data: { user: { id, email: "shared@example.invalid", user_metadata: {},
+                ...(id === "unconfirmed" ? {} : { email_confirmed_at: "2025-01-01T00:00:00Z" }) } },
+            error: null,
+        });
+        prisma.user.findUnique = async ({ where }) => {
+            assert.deepEqual(Object.keys(where), ["supabaseId"]);
+            return where.supabaseId === "existing" ? { id: "preserved-user", supabaseId: "existing" } : null;
+        };
+        prisma.user.create = async ({ data }) => {
+            if (data.supabaseId === "collision") {
+                throw new Prisma.PrismaClientKnownRequestError("fixture conflict", { code: "P2002", clientVersion: "fixture" });
+            }
+            return { id: "new-user", ...data };
+        };
+        assert.equal((await request("/users/create", undefined, "POST")).status, 401);
+        assert.equal((await request("/users/create", "unconfirmed", "POST")).status, 403);
+        assert.equal((await request("/users/create", "collision", "POST")).status, 409);
+        assert.equal((await request("/users/create", "existing", "POST")).body.createdUser.id, "preserved-user");
+        assert.equal((await request("/users/create", "new", "POST")).body.createdUser.supabaseId, "new");
+    } finally {
+        supabase.auth.getUser = originalAuth;
+        prisma.user.findUnique = originalFind;
+        prisma.user.create = originalCreate;
+    }
+});
