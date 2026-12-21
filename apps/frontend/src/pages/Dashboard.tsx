@@ -1,320 +1,364 @@
-import { useEffect, useState } from 'react';
-import {
-    Plus, Search, Filter, Grid3X3, List, User, Bell, Pen, ChevronDown,
-    ArrowLeft
-} from 'lucide-react';
-import DropdownMenu from '../components/Dashboard/DrowdownMenu';
-import DrawingCard from '../components/Dashboard/DrawingCard';
-import DrawingListItem from '../components/Dashboard/DrawingListItem';
-import { useNavigate } from 'react-router-dom';
-import DropdownButton from '../components/Dashboard/DropdownButton';
-import DropDownNotificationItem from '../components/Dashboard/DropDownNotificationItem';
-import { useAuthContext } from '../contexts/AuthContext/AuthContext';
-import axios from 'axios';
-import { supabase } from '../utils/supabaseClient';
-import { diagramRequestTimeout, getSessionForLoad } from '../utils/diagramLoading';
-import { useDiagramContext } from '../contexts/DiagramContext/DiagramContext';
-import { setItemLocalStorage } from '../utils/localStorage';
-import { toast } from 'sonner';
-import IconButton from '../components/Buttons/IconButton';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Bell, Clock, Grid2X2, LayoutList, MoreHorizontal, Plus, Search, Star } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import Brand from "../components/Brand";
+import CanvasPreview from "../components/Dashboard/CanvasPreview";
+import { useAuthContext } from "../contexts/AuthContext/AuthContext";
+import { useAppearance, type Appearance } from "../utils/appearance";
+import { readDiagramArrays } from "../utils/diagramLoading";
+import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
+import { workspaceApi, workspaceError } from "../utils/workspaceApi";
 
-const STOCK_THUMBNAILS = [
-    'https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg?auto=compress&cs=tinysrgb&w=400',
-    'https://images.pexels.com/photos/3184338/pexels-photo-3184338.jpeg?auto=compress&cs=tinysrgb&w=400',
-    'https://images.pexels.com/photos/3184465/pexels-photo-3184465.jpeg?auto=compress&cs=tinysrgb&w=400',
-    'https://images.pexels.com/photos/196644/pexels-photo-196644.jpeg?auto=compress&cs=tinysrgb&w=400'
-];
+type Document = { id: string; title: string; createdAt: string; updatedAt: string; ownerName: string | null; access: "OWNER" | "EDIT" | "VIEW"; starred: boolean };
+type Invitation = {
+  id: string; diagram: { id: string | null; title: string | null };
+  inviter: { name: string | null; email: string | null };
+  accessLevel: "VIEW" | "EDIT"; status: "PENDING" | "ACCEPTED" | "REJECTED"; readAt: string | null; invitedAt: string;
+};
+type InvitationList = { invitations: Invitation[] };
+type Profile = { name: string | null; email: string };
+type Preview = ReturnType<typeof readDiagramArrays>;
+type Action = { method: "POST" | "PATCH" | "DELETE"; label: string; path: string; kind: "rename" | "share" | "confirm"; doc: Document };
+const root = "/diagrams/workspace";
+const pageSize = 12;
+type SortOrder = "modified" | "created" | "title";
+const areas = [
+  ["all", "All diagrams"], ["recent", "Recent"], ["starred", "Starred"], ["owned", "Owned by me"],
+  ["shared", "Shared with me"], ["invitations", "Invitations"], ["notifications", "Notifications"],
+  ["profile", "Profile"], ["settings", "Settings"],
+] as const;
 
-function withThumbnails(drawings: { thumbnail?: string }[] = []) {
-    return drawings.map((drawing, index) => ({
-        ...drawing,
-        thumbnail: drawing.thumbnail || STOCK_THUMBNAILS[index % STOCK_THUMBNAILS.length],
-    }));
+function dateLabel(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
 }
 
-const Dashboard = () => {
-    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-    const [showUserDropdown, setShowUserDropdown] = useState(false);
-    const [showFilterDropdown, setShowFilterDropdown] = useState(false);
-    const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [recentCollaborations, setRecentCollaborations] = useState<any[]>([]);
-    const [userDrawings, setUserDrawings] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+function storePreference(key: string, value: string) {
+  try { setItemLocalStorage(key, value); } catch { /* The current preference still applies. */ }
+}
 
-    const { user, handleSignOut } = useAuthContext();
-    const { currentDiagramId, setCurrentDiagramIdPersistently } = useDiagramContext();
-    const navigate = useNavigate();
+function ActionDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="fd-dialog" onClose={onClose} aria-labelledby="dialog-title">
+    <h2 id="dialog-title">{title}</h2>{children}
+  </dialog>;
+}
 
-    const handleInvitations = () => {
-        navigate('/invitations');
+export default function Dashboard() {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const { user, handleSignOut } = useAuthContext();
+  const params = new URLSearchParams(search);
+  const section = pathname === "/invitations" ? "invitations" : params.get("section") ?? "all";
+  const current = areas.find(([key]) => key === section) ?? areas[0];
+  const [appearance, setAppearance] = useAppearance();
+  const [rows, setRows] = useState<Document[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [profile, setProfile] = useState<Profile>();
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<SortOrder>(() => {
+    const stored = getItemLocalStorage("flowdraw.sort");
+    return stored === "title" || stored === "created" ? stored : "modified";
+  });
+  const [view, setView] = useState<"grid" | "list">(() => getItemLocalStorage("flowdraw.view") === "list" ? "list" : "grid");
+  const [page, setPage] = useState(0);
+  const [previews, setPreviews] = useState<Record<string, Preview>>({});
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [invitationLoading, setInvitationLoading] = useState(true);
+  const [loadIssue, setLoadIssue] = useState("");
+  const [invitationIssue, setInvitationIssue] = useState("");
+  const [issue, setIssue] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [working, setWorking] = useState(false);
+  const [action, setAction] = useState<Action | null>(null);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+
+  const loadDocuments = useCallback(async (signal?: AbortSignal) => {
+    setLoadIssue("");
+    try {
+      const result = await workspaceApi<Document[]>(root, { signal });
+      if (!signal?.aborted) setRows(result);
+    } catch (error) {
+      if (!signal?.aborted) setLoadIssue(workspaceError(error));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
+  }, []);
+  const invitationRequest = useRef(0);
+  const loadInvitations = useCallback(async (signal?: AbortSignal) => {
+    const request = ++invitationRequest.current;
+    try {
+      const result = await workspaceApi<InvitationList>("/invitations/all-user-invitations", { signal });
+      if (!signal?.aborted && request === invitationRequest.current) {
+        setInvitations(result.invitations);
+        setInvitationIssue("");
+      }
+    } catch (error) {
+      if (!signal?.aborted && request === invitationRequest.current) setInvitationIssue(workspaceError(error));
+    } finally {
+      if (!signal?.aborted && request === invitationRequest.current) setInvitationLoading(false);
+    }
+  }, []);
 
-    // Mock notifications (you can fetch these from your backend if needed)
-    const notifications = [
-        { id: 1, title: 'Alice shared a drawing with you', time: '2m ago' },
-        { id: 2, title: 'Your drawing was edited', time: '1h ago' },
-        { id: 3, title: 'New comment on "Product Roadmap"', time: '3h ago' },
-    ];
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadDocuments(controller.signal);
+    void loadInvitations(controller.signal);
+    void workspaceApi<Profile>("/users/profile", { signal: controller.signal }).then(setProfile).catch(() => {});
+    const refresh = () => { if (!document.hidden) void loadInvitations(controller.signal); };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [loadDocuments, loadInvitations]);
 
-    useEffect(() => {
-        const controller = new AbortController();
-        const fetchData = async () => {
-            try {
-                const { data: { session }, error } = await getSessionForLoad();
-                if (controller.signal.aborted) return;
-                if (error || !session) throw error ?? new Error("User not authenticated");
-                const config = {
-                    headers: { Authorization: "Bearer " + session.access_token },
-                    timeout: diagramRequestTimeout,
-                    signal: controller.signal,
-                };
-                const [owned, shared] = await Promise.allSettled([
-                    axios.get(import.meta.env.VITE_BACKEND_URL + "/diagrams/get-diagrams", config),
-                    axios.get(import.meta.env.VITE_BACKEND_URL + "/diagrams/get-collaborations", config),
-                ]);
-                if (controller.signal.aborted) return;
-                if (owned.status === "fulfilled") setUserDrawings(withThumbnails(owned.value.data));
-                if (shared.status === "fulfilled") setRecentCollaborations(withThumbnails(shared.value.data));
-                if (owned.status === "rejected" || shared.status === "rejected") {
-                    toast.error("Could not load all drawings");
-                }
-            } catch {
-                if (!controller.signal.aborted) toast.error("Failed to fetch dashboard data");
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        };
+  const filtered = rows.filter(row =>
+    row.title.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (current[0] !== "starred" || row.starred) &&
+    (current[0] !== "owned" || row.access === "OWNER") &&
+    (current[0] !== "shared" || row.access !== "OWNER"),
+  ).sort((a, b) => {
+    if (current[0] === "recent" || order === "modified") return b.updatedAt.localeCompare(a.updatedAt);
+    if (order === "created") return b.createdAt.localeCompare(a.createdAt);
+    return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+  });
+  const documents = current[0] === "recent" ? filtered.slice(0, 24) : filtered;
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(documents.length / pageSize) - 1));
+  const visible = documents.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize);
+  const documentSection = ["all", "recent", "starred", "owned", "shared"].includes(current[0]);
+  const previewKey = documentSection && view === "grid" ? JSON.stringify(visible.map(({ id, updatedAt }) => [id, updatedAt])) : "";
+  useEffect(() => {
+    if (!previewKey || previewKey === "[]") return;
+    const controller = new AbortController();
+    setPreviews({});
+    setPreviewFailed(false);
+    setPreviewReady(false);
+    const ids = (JSON.parse(previewKey) as [string, string][]).map(([id]) => id);
+    void workspaceApi<{ id: string; elements: unknown; connections: unknown }[]>(`${root}/previews`, {
+      method: "POST", data: { ids }, signal: controller.signal,
+    }).then(snapshots => {
+      if (controller.signal.aborted) return;
+      const available: Record<string, Preview> = {};
+      for (const { id, elements, connections } of snapshots) {
+        try { available[id] = readDiagramArrays(elements, connections); } catch { /* Keep malformed previews isolated. */ }
+      }
+      setPreviews(available);
+      setPreviewReady(true);
+    }).catch(() => { if (!controller.signal.aborted) setPreviewFailed(true); });
+    return () => controller.abort();
+  }, [previewKey]);
 
-        void fetchData();
-        return () => controller.abort();
-    }, []);
+  useEffect(() => {
+    if (current[0] === "invitations" && hash.startsWith("#invite-")) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
+    }
+  }, [current, hash, invitations]);
 
-    const handleNewDrawing = async () => {
-        try {
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-            if (sessionError || !session) {
-                toast.error(sessionError?.message || 'User not authenticated');
-                return;
-            }
-            const accessToken = session.access_token;
-            axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
-            const response = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/diagrams/create`);
-            if (response.status !== 201) {
-                toast.error(response.data.message || 'Failed to create new drawing');
-                return;
-            }
-            setItemLocalStorage(response.data.id, []);
-            setCurrentDiagramIdPersistently(response.data.id);
-            toast.success(response.data.message || 'New drawing created successfully');
-            navigate(`/draw?id=${encodeURIComponent(response.data.id)}`);
-        } catch (error: any) {
-            toast.error(error.message || 'Error creating new drawing');
-        }
+  useEffect(() => {
+    if (!openMenu) return;
+    const closeOutside = (event: MouseEvent) => {
+      if (event.target instanceof Element && !event.target.closest(".fd-doc-actions")) setOpenMenu(null);
     };
+    document.addEventListener("click", closeOutside);
+    return () => document.removeEventListener("click", closeOutside);
+  }, [openMenu]);
 
-    const onGoBack = () => {
-        navigate('/');
-    }
+  async function perform(operation: () => Promise<void>, success?: string) {
+    if (working) return;
+    setWorking(true);
+    setIssue("");
+    setFeedback("");
+    try { await operation(); if (success) setFeedback(success); }
+    catch (error) { setIssue(workspaceError(error)); }
+    finally { setWorking(false); }
+  }
 
-    useEffect(() => {
-        if (currentDiagramId !== null) {
-            setCurrentDiagramIdPersistently(null);
-        }
-    }, []);
+  async function star(doc: Document) {
+    if (working) return;
+    setRows(previous => previous.map(row => row.id === doc.id ? { ...row, starred: !doc.starred } : row));
+    await perform(async () => {
+      try {
+        await workspaceApi(`${root}/${encodeURIComponent(doc.id)}/star`, { method: "PUT", data: { starred: !doc.starred } });
+      } catch (error) {
+        setRows(previous => previous.map(row => row.id === doc.id ? { ...row, starred: doc.starred } : row));
+        throw error;
+      }
+    });
+  }
 
+  function openDocument(id: string) { navigate(`/draw?id=${encodeURIComponent(id)}`); }
 
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
-            {/* Navbar */}
-            <header className="bg-white/80 backdrop-blur-sm border-b border-slate-200/60 sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-16">
-                        {/* Back Button */}
-                        <div className="flex items-center space-x-4">
-                            {onGoBack && (
-                                <IconButton onClick={onGoBack}>
-                                    <ArrowLeft className="w-5 h-5" />
-                                </IconButton>
-                            )}
-                        </div>
-                        {/* Logo */}
-                        <div className="flex items-center space-x-2">
-                            <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center">
-                                <Pen className="w-5 h-5 text-white" />
-                            </div>
-                            <span className="text-xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-                                FlowDraw
-                            </span>
-                        </div>
+  function runAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!action) return;
+    const fields = new FormData(event.currentTarget);
+    const data = action.kind === "rename" ? { title: fields.get("title") } : action.kind === "share" ?
+      { diagramId: action.doc.id, email: fields.get("email"), access: fields.get("access") } : undefined;
+    void perform(async () => {
+      await workspaceApi(action.path, { method: action.method, data });
+      setAction(null);
+      if (action.kind !== "share") await loadDocuments();
+    }, action.kind === "share" ? "Invitation sent." : "Workspace updated.");
+  }
 
-                        {/* Search Bar */}
-                        <div className="flex-1 max-w-2xl mx-8">
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
-                                <input
-                                    type="text"
-                                    placeholder="Search your drawings..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-2 bg-slate-100 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                                />
-                            </div>
-                        </div>
+  const validInvitations = invitations.filter(item => item.diagram.id);
+  const unread = validInvitations.filter(item => !item.readAt).length;
+  function markRead(id?: string) {
+    return perform(async () => {
+      await workspaceApi("/invitations/notifications/read", { method: "PATCH", data: id ? { id } : {} });
+      await loadInvitations();
+    });
+  }
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = new FormData(event.currentTarget).get("name");
+    void perform(async () => setProfile(await workspaceApi<Profile>("/users/profile", { method: "PATCH", data: { name } })), "Profile saved.");
+  }
 
-                        {/* Right Actions */}
-                        <div className="flex items-center space-x-4">
-                            {/* Notifications */}
-                            <div className="relative">
-                                <button
-                                    className="p-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors relative"
-                                    onClick={() => setShowNotificationDropdown((v) => !v)}
-                                >
-                                    <Bell className="w-5 h-5" />
-                                    <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full"></div>
-                                </button>
-                                <DropdownMenu show={showNotificationDropdown} onClose={() => setShowNotificationDropdown(false)}>
-                                    {notifications.length === 0 ? (
-                                        <div className="px-4 py-2 text-slate-500">No notifications</div>
-                                    ) : (
-                                        notifications.map((n) => (
-                                            <DropDownNotificationItem key={n.id} title={n.title} time={n.time} />
-                                        ))
-                                    )}
-                                </DropdownMenu>
-                            </div>
-
-                            {/* Create New Drawing */}
-                            <button
-                                onClick={handleNewDrawing}
-                                className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2 rounded-lg font-medium hover:from-indigo-700 hover:to-purple-700 transition-all transform hover:scale-105 shadow-lg hover:shadow-xl flex items-center">
-                                <Plus className="w-4 h-4 mr-2" />
-                                New Drawing
-                            </button>
-
-                            {/* User Dropdown */}
-                            <div className="relative">
-                                <button
-                                    onClick={() => setShowUserDropdown(!showUserDropdown)}
-                                    className="flex items-center space-x-2 p-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                >
-                                    <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center">
-                                        <User className="w-4 h-4 text-white" />
-                                    </div>
-                                    <ChevronDown className="w-4 h-4" />
-                                </button>
-                                <DropdownMenu show={showUserDropdown} onClose={() => setShowUserDropdown(false)}>
-                                    <div className="px-4 py-2 border-b border-slate-100">
-                                        <span className="font-medium text-slate-800 block truncate">{(user?.user_metadata.name)}</span>
-                                        <span className="block max-w-xs truncate">{user?.email}</span>
-                                    </div>
-                                    <DropdownButton content='Edit Profile' handleClick={() => { }} color='slate' icon='user' />
-                                    <DropdownButton content='Settings' handleClick={() => { }} color='slate' icon='settings' />
-                                    <DropdownButton content='Invitations' handleClick={handleInvitations} color='slate' icon='invitations' />
-                                    <hr className="my-2 border-slate-100" />
-                                    <DropdownButton content='Logout' handleClick={handleSignOut} color='red' icon='logout' />
-                                </DropdownMenu>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
-            {/* Main Content */}
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                {/* Welcome Section */}
-                <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-slate-800 mb-2">
-                        Welcome back, {user?.user_metadata?.name || "User"}!
-                    </h1>
-                    <p className="text-slate-600">Continue working on your designs or start something new.</p>
-                </div>
-
-                {/* Recent Collaborations */}
-                {
-                    recentCollaborations.length > 0 ? (
-                        <section className="mb-12">
-                            <div className="flex items-center justify-between mb-6">
-                                <h2 className="text-2xl font-bold text-slate-800">Recent Collaborations</h2>
-                                <button className="text-indigo-600 hover:text-indigo-700 font-medium">View all</button>
-                            </div>
-                            {loading ? (
-                                <div>Loading...</div>
-                            ) : (
-                                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                    {recentCollaborations.map((drawing) => (
-                                        <DrawingCard key={drawing.id} drawing={drawing} />
-                                    ))}
-                                </div>
-                            )}
-                        </section>) : <></>
-                }
-
-                {/* My Drawings */}
-                <section>
-                    <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-2xl font-bold text-slate-800">My Drawings</h2>
-                        <div className="flex items-center space-x-4">
-                            {/* Filter Dropdown */}
-                            <div className="relative">
-                                <button
-                                    onClick={() => setShowFilterDropdown(!showFilterDropdown)}
-                                    className="flex items-center space-x-2 px-3 py-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                >
-                                    <Filter className="w-4 h-4" />
-                                    <span>Filter</span>
-                                    <ChevronDown className="w-4 h-4" />
-                                </button>
-                                <DropdownMenu show={showFilterDropdown} onClose={() => setShowFilterDropdown(false)}>
-                                    <DropdownButton content="All drawings" handleClick={() => { }} color="slate" icon="layers" />
-                                    <DropdownButton content="Starred" handleClick={() => { }} color="slate" icon="star" />
-                                    <DropdownButton content="Recent" handleClick={() => { }} color="slate" icon="clock" />
-                                    <DropdownButton content="Shared" handleClick={() => { }} color="slate" icon="share-2" />
-                                </DropdownMenu>
-                            </div>
-                            {/* View Mode Toggle */}
-                            <div className="flex items-center bg-slate-100 rounded-lg p-1">
-                                <button
-                                    onClick={() => setViewMode('grid')}
-                                    className={`p-2 rounded-md transition-colors ${viewMode === 'grid'
-                                        ? 'bg-white text-indigo-600 shadow-sm'
-                                        : 'text-slate-600 hover:text-slate-800'
-                                        }`}
-                                >
-                                    <Grid3X3 className="w-4 h-4" />
-                                </button>
-                                <button
-                                    onClick={() => setViewMode('list')}
-                                    className={`p-2 rounded-md transition-colors ${viewMode === 'list'
-                                        ? 'bg-white text-indigo-600 shadow-sm'
-                                        : 'text-slate-600 hover:text-slate-800'
-                                        }`}
-                                >
-                                    <List className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    {/* Drawings Grid/List */}
-                    {loading ? (
-                        <div>Loading...</div>
-                    ) : viewMode === 'grid' ? (
-                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {userDrawings.map((drawing) => (
-                                <DrawingCard key={drawing.id} drawing={drawing} />
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            {userDrawings.map((drawing) => (
-                                <DrawingListItem key={drawing.id} drawing={drawing} />
-                            ))}
-                        </div>
-                    )}
-                </section>
-            </main>
+  return <div className="fd-product fd-workspace">
+    <aside className="fd-sidebar">
+      <Brand />
+      <button className="fd-button fd-primary" type="button" disabled={working} onClick={() => void perform(async () => {
+        const result = await workspaceApi<{ id: string }>("/diagrams/create", { method: "POST" });
+        openDocument(result.id);
+      })}><Plus size={16} /> New diagram</button>
+      <nav aria-label="Workspace">{areas.map(([key, label]) => <Link key={key} to={key === "all" ? "/dashboard" : `/dashboard?section=${key}`}
+        aria-current={current[0] === key ? "page" : undefined} onClick={() => { setPage(0); setOpenMenu(null); }}>
+        {key === "notifications" && <Bell size={15} aria-hidden="true" />}{label}
+        {key === "notifications" && unread > 0 && <span className="fd-badge" aria-label={`${unread} unread`}>{unread}</span>}
+      </Link>)}</nav>
+      <div className="fd-account"><strong>{profile?.name || user?.email || "Account"}</strong><button type="button" onClick={handleSignOut}>Sign out</button></div>
+    </aside>
+    <main className="fd-workspace-main">
+      <h1>{current[1]}</h1>
+      {issue && <p role="alert" className="fd-error">{issue}</p>}
+      {feedback && <p role="status" className="fd-notice">{feedback}</p>}
+      {documentSection && <>
+        <div className="fd-controls">
+          <label className="fd-search"><Search size={16} aria-hidden="true" />
+            <input aria-label="Search diagrams" placeholder="Search diagrams" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
+          </label>
+          {query && <button className="fd-button" onClick={() => { setQuery(""); setPage(0); }}>Clear</button>}
+          {current[0] !== "recent" && <select aria-label="Sort diagrams" value={order} onChange={event => {
+            const value = event.target.value as SortOrder; setOrder(value); storePreference("flowdraw.sort", value); setPage(0);
+          }}>
+            <option value="modified">Last modified</option><option value="created">Date created</option><option value="title">Name</option>
+          </select>}
+          {(["grid", "list"] as const).map(mode => <button key={mode} className="fd-button" type="button" aria-pressed={view === mode}
+            aria-label={`${mode} view`} onClick={() => { setView(mode); storePreference("flowdraw.view", mode); }}>
+            {mode === "grid" ? <Grid2X2 size={16} /> : <LayoutList size={16} />}
+          </button>)}
         </div>
-    );
-};
-
-export default Dashboard;
+        {loading && <p role="status">Loading diagrams…</p>}
+        {loadIssue && <div className="fd-notice"><p role="alert">{loadIssue}</p><button className="fd-button" onClick={() => void loadDocuments()}>Retry</button></div>}
+        {!loading && !loadIssue && !visible.length && <div className="fd-card">
+          <h2>{query ? "No matching diagrams" : current[0] === "starred" ? "No starred diagrams" :
+            current[0] === "shared" ? "No shared diagrams yet" : "No diagrams here yet"}</h2>
+          <p>{query ? "Try a different title." : current[0] === "starred" ? "Star a diagram to find it here." :
+            current[0] === "shared" ? "Accepted invitations will appear here." : "Create a diagram to get started."}</p>
+        </div>}
+        <div className={view === "grid" ? "fd-doc-grid" : "fd-doc-list"}>
+          {visible.map(doc => {
+            const path = `${root}/${encodeURIComponent(doc.id)}`;
+            const preview = previews[doc.id];
+            return <article key={doc.id} className="fd-doc">
+              <Link to={`/draw?id=${encodeURIComponent(doc.id)}`} className="fd-doc-link">
+                {view === "grid" && <div className="fd-doc-preview" aria-hidden="true">
+                  {preview?.elements.some(element => !element.isDeleted) || preview?.connections.length ?
+                    <CanvasPreview elements={preview.elements} connections={preview.connections} /> :
+                    <span>{preview ? "Blank canvas" : previewFailed || previewReady ? "Preview unavailable" : "Loading preview…"}</span>}
+                </div>}
+                <div className="fd-doc-meta"><strong>{doc.title}</strong><span><Clock size={12} /> {dateLabel(doc.updatedAt)}
+                  {doc.access !== "OWNER" ? ` · ${doc.ownerName || "Shared"} · ${doc.access === "EDIT" ? "Editor" : "Viewer"}` : ""}</span></div>
+              </Link>
+              <div className="fd-doc-actions">
+                <button type="button" className="fd-button" aria-label={`${doc.starred ? "Unstar" : "Star"} ${doc.title}`}
+                  aria-pressed={doc.starred} disabled={working} onClick={() => void star(doc)}><Star size={15} fill={doc.starred ? "currentColor" : "none"} /></button>
+                <button type="button" className="fd-button" aria-label={`Actions for ${doc.title}`} aria-expanded={openMenu === doc.id}
+                  onKeyDown={event => { if (event.key === "Escape") setOpenMenu(null); }}
+                  onClick={() => setOpenMenu(openMenu === doc.id ? null : doc.id)}><MoreHorizontal size={16} /></button>
+                {openMenu === doc.id && <div className="fd-menu" onKeyDown={event => { if (event.key === "Escape") setOpenMenu(null); }}>
+                  <button onClick={() => openDocument(doc.id)}>Open</button>
+                  <button disabled={working} onClick={() => { setOpenMenu(null); void star(doc); }}>{doc.starred ? "Unstar" : "Star"}</button>
+                  {doc.access !== "VIEW" && <>
+                    <button onClick={() => { setOpenMenu(null); setAction({ method: "PATCH", label: "Rename diagram", path: `${path}/title`, kind: "rename", doc }); }}>Rename</button>
+                    <button disabled={working} onClick={() => { setOpenMenu(null); void perform(async () => {
+                      await workspaceApi(`${path}/duplicate`, { method: "POST" }); await loadDocuments();
+                    }, "Diagram duplicated."); }}>Duplicate</button>
+                  </>}
+                  {doc.access === "OWNER" && <button onClick={() => { setOpenMenu(null); setAction({ method: "POST", label: "Share diagram", path: "/invitations/invite", kind: "share", doc }); }}>Share</button>}
+                  <button className="fd-error" onClick={() => {
+                    setOpenMenu(null); setAction({ method: "DELETE", label: doc.access === "OWNER" ? "Delete diagram" : "Leave shared diagram",
+                      path: doc.access === "OWNER" ? path : `${path}/membership`, kind: "confirm", doc });
+                  }}>{doc.access === "OWNER" ? "Delete" : "Remove from workspace"}</button>
+                </div>}
+              </div>
+            </article>;
+          })}
+        </div>
+        {documents.length > pageSize && <div className="fd-actions fd-pagination">
+          <button className="fd-button" disabled={!pageIndex} onClick={() => setPage(pageIndex - 1)}>Previous</button>
+          <span>Page {pageIndex + 1} of {Math.ceil(documents.length / pageSize)}</span>
+          <button className="fd-button" disabled={(pageIndex + 1) * pageSize >= documents.length} onClick={() => setPage(pageIndex + 1)}>Next</button>
+        </div>}
+      </>}
+      {(current[0] === "notifications" || current[0] === "invitations") && <>
+        {invitationLoading && <p role="status">Loading invitations…</p>}
+        {invitationIssue && <div className="fd-notice"><p role="alert">{invitationIssue}</p><button className="fd-button" onClick={() => void loadInvitations()}>Retry</button></div>}
+        {current[0] === "notifications" && unread > 0 && <button className="fd-button" disabled={working} onClick={() => void markRead()}>Mark all as read</button>}
+        {!invitationLoading && !validInvitations.length && !invitationIssue && <p className="fd-card">{current[0] === "notifications" ? "No notifications yet." : "No invitations yet."}</p>}
+        <div className="fd-invitations">
+          {[...validInvitations].sort((a, b) => b.invitedAt.localeCompare(a.invitedAt)).map(item => <article key={item.id} className="fd-card" id={`invite-${item.id}`}>
+            <h2>{item.diagram.title}</h2>
+            <p>{item.inviter.name || item.inviter.email || "A collaborator"} invited you with {item.accessLevel === "EDIT" ? "edit" : "view"} access.</p>
+            <p>{dateLabel(item.invitedAt)} · {item.status.toLowerCase()}</p>
+            <div className="fd-actions">
+              {current[0] === "notifications" ? <>
+                {!item.readAt && <button className="fd-button" disabled={working} onClick={() => void markRead(item.id)}>Mark as read</button>}
+                <Link className="fd-button" to={`/dashboard?section=invitations#invite-${item.id}`}>View invitation</Link>
+              </> : item.status === "PENDING" ? [true, false].map(accept =>
+                <button key={String(accept)} className={accept ? "fd-button fd-primary" : "fd-button"} disabled={working}
+                  onClick={() => void perform(async () => {
+                    await workspaceApi("/invitations/update-invitation-status", { method: "PATCH", data: { invitationId: item.id, accept } });
+                    await Promise.all([loadInvitations(), loadDocuments()]);
+                  }, accept ? "Invitation accepted." : "Invitation declined.")}>{accept ? "Accept" : "Decline"}</button>
+              ) : item.status === "ACCEPTED" && item.diagram.id && rows.some(row => row.id === item.diagram.id) &&
+              <Link className="fd-button" to={`/draw?id=${encodeURIComponent(item.diagram.id)}`}>Open diagram</Link>}
+            </div>
+          </article>)}
+        </div>
+      </>}
+      {current[0] === "profile" && <section className="fd-card fd-preferences">
+        <p>Email <strong>{profile?.email ?? user?.email}</strong></p>
+        <p>Sign-in provider <strong>{user?.app_metadata.provider === "google" ? "Google" : "Email"}</strong></p>
+        {profile ? <form className="fd-form" onSubmit={saveProfile}>
+          <label htmlFor="profile-name">Display name</label>
+          <input key={profile.name} id="profile-name" name="name" defaultValue={profile.name ?? ""} required maxLength={100} />
+          <button className="fd-button fd-primary" disabled={working}>Save profile</button>
+        </form> : <button className="fd-button" onClick={() => void perform(async () => setProfile(await workspaceApi<Profile>("/users/profile")))}>Load profile</button>}
+      </section>}
+      {current[0] === "settings" && <section className="fd-card fd-preferences">
+        <label htmlFor="appearance">Appearance</label>
+        <select id="appearance" value={appearance} onChange={event => setAppearance(event.target.value as Appearance)}>
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select>
+        <label htmlFor="default-view">Default diagram view</label>
+        <select id="default-view" value={view} onChange={event => {
+          const value = event.target.value === "list" ? "list" : "grid"; setView(value); storePreference("flowdraw.view", value);
+        }}><option value="grid">Grid</option><option value="list">List</option></select>
+      </section>}
+    </main>
+    {action && <ActionDialog title={action.label} onClose={() => setAction(null)}>
+      <form className="fd-form" onSubmit={runAction}>
+        {action.kind === "rename" && <><label htmlFor="diagram-title">Title</label><input id="diagram-title" name="title" required maxLength={120} defaultValue={action.doc.title} /></>}
+        {action.kind === "share" && <><label htmlFor="recipient">Recipient email</label><input id="recipient" name="email" type="email" required />
+          <label htmlFor="access">Access</label><select id="access" name="access"><option value="VIEW">Can view</option><option value="EDIT">Can edit</option></select></>}
+        {action.kind === "confirm" && <p>{action.doc.access === "OWNER" ? "Permanently delete" : "Remove your access to"} <strong>{action.doc.title}</strong>?</p>}
+        {issue && <p className="fd-error" role="alert">{issue}</p>}
+        <div className="fd-actions"><button type="button" className="fd-button" onClick={() => { setIssue(""); setAction(null); }}>Cancel</button>
+          <button className="fd-button fd-primary" disabled={working}>{action.kind === "share" ? "Send invitation" : action.label}</button></div>
+      </form>
+    </ActionDialog>}
+  </div>;
+}

@@ -36,7 +36,8 @@ export const useWebsocketSignaling = () => {
             socketRef.current = socket;
 
             const getSupabaseToken = async () => {
-                let { data: { session }, error } = await supabase.auth.getSession();
+                const { data, error } = await supabase.auth.getSession();
+                let { session } = data;
 
                 if (!session || error) {
                     const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession();

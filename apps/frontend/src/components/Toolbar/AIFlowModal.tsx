@@ -209,11 +209,12 @@ export default function AIFlowModal({
       setElements(res.data?.elements ?? []);
       setConnections(res.data?.connections ?? []);
       toast.success("Diagram generated!");
-    } catch (err: any) {
+    } catch (err) {
+      const response = axios.isAxiosError<{ message?: string; error?: string }>(err) ? err.response?.data : undefined;
       const apiMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
+        response?.message ||
+        response?.error ||
+        (err instanceof Error ? err.message : undefined) ||
         "Failed to generate diagram. Please try again.";
       toast.error(apiMsg);
     } finally {

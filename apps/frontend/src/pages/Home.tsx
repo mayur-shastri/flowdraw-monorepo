@@ -1,229 +1,100 @@
-import {
-    Users,
-    Github,
-    Star,
-    ArrowRight,
-    Shapes,
-    MousePointer,
-    GitMerge,
-    Download,
-    Share2,
-    BrainCircuit
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import OutlineButton from '../components/Buttons/OutlineButton';
-import GradientButton from '../components/Buttons/GradientButton';
-import Logo from '../components/Logo/Logo';
-import FeatureCard from '../components/Home/FeatureCard';
-import FooterLinkList from '../components/Home/FooterLinkList';
-import { useEffect, useState } from 'react';
-import { useAuthContext } from '../contexts/AuthContext/AuthContext';
+import { ArrowDown, ArrowRight, Boxes, GitBranch, Network, Repeat } from "lucide-react";
+import { Link } from "react-router-dom";
+import Brand from "../components/Brand";
+import { useAuthContext } from "../contexts/AuthContext/AuthContext";
 
-const Home = () => {
-    const navigate = useNavigate();
+const pillars = [
+  { label: "Design", copy: "Give structure to complex ideas. Map the components, decisions and relationships that make a system work." },
+  { label: "Reason", copy: "Put ideas side by side and trace what changes. AI assistance is part of the direction for this workspace." },
+  { label: "Collaborate", copy: "Share a diagram with your team and refine it together. Give collaborators edit or view access." },
+];
+const domains = [
+  { icon: Boxes, label: "Software architecture", copy: "Services, infrastructure and dependencies." },
+  { icon: GitBranch, label: "Business processes", copy: "Decisions, approvals and responsibilities." },
+  { icon: Repeat, label: "Workflow design", copy: "Tasks, automation logic and orchestration." },
+  { icon: Network, label: "Data and information flows", copy: "How information moves and transforms." },
+];
 
-    const navigateToAuthPage = () => {
-        navigate('/auth');
-    };
+function ProductPreview() {
+  return <figure className="fd-preview" aria-label="Example diagram of an order approval and fulfilment workflow">
+    <figcaption><span>FlowDraw <span aria-hidden="true">/</span> Order fulfilment workflow</span><span>Example diagram</span></figcaption>
+    <div className="fd-preview-body">
+      <aside>
+        <strong>Order fulfilment</strong>
+        <p>Review an order before processing it. Route exceptions to a separate review step.</p>
+        <span>Process model</span>
+      </aside>
+      <svg viewBox="0 0 540 270" role="img" aria-label="Approved orders proceed to fulfilment. Other orders go to review.">
+        <defs>
+          <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.8" fill="var(--line)" /></pattern>
+          <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0l8 4-8 4" fill="var(--muted)" /></marker>
+        </defs>
+        <path d="M0 0h540v270H0z" fill="url(#grid)" />
+        <g fill="none" stroke="var(--muted)" markerEnd="url(#arrow)">
+          <path d="M270 59v20" /><path d="M208 113h-78v53" /><path d="M332 113h78v53" />
+          <path d="M130 200v31h78" />
+        </g>
+        <g fill="var(--surface)" stroke="var(--muted)">
+          <rect x="208" y="25" width="124" height="34" rx="17" />
+          <path d="m270 79 62 34-62 34-62-34z" />
+          <rect x="69" y="166" width="122" height="34" rx="4" />
+          <rect x="349" y="166" width="122" height="34" rx="4" />
+          <rect x="208" y="214" width="124" height="34" rx="17" />
+        </g>
+        <g textAnchor="middle" fill="var(--ink)" fontSize="12">
+          <text x="270" y="46">Order received</text><text x="270" y="117">Approved?</text>
+          <text x="163" y="104" fill="var(--muted)">Yes</text><text x="380" y="104" fill="var(--muted)">No</text>
+          <text x="130" y="187">Process order</text><text x="410" y="187">Request review</text>
+          <text x="270" y="235">Fulfil order</text>
+        </g>
+      </svg>
+    </div>
+  </figure>;
+}
 
-    const navigateToDashboard = () => {
-        navigate('/dashboard');
-    };
-
-    const [isSignedIn, setIsSignedIn] = useState(false);
-    const { user, handleSignOut } = useAuthContext();
-
-    useEffect(() => {
-        setIsSignedIn(!!user);
-    }, [user]);
-
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
-            {/* Header */}
-            <header className="relative z-50 bg-white/80 backdrop-blur-sm border-b border-slate-200/60">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-16">
-                        {/* Logo */}
-                        <Logo gradientText />
-
-                        {/* Actions */}
-                        <div className="flex items-center space-x-4">
-                            {
-                                !isSignedIn ? (
-                                    <button
-                                        onClick={navigateToAuthPage}
-                                        className="text-slate-600 hover:text-indigo-600 transition-colors font-medium"
-                                    >
-                                        Sign in
-                                    </button>
-                                ) : <button
-                                    onClick={handleSignOut}
-                                    className="text-slate-600 hover:text-indigo-600 transition-colors font-medium"
-                                >
-                                    Sign out
-                                </button>
-                            }
-                            <GradientButton onClick={navigateToDashboard}>
-                                Start Drawing
-                            </GradientButton>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
-            {/* Hero Section */}
-            <section className="relative overflow-hidden">
-                {/* Animated Background Elements */}
-                <div className="absolute inset-0">
-                    <div className="absolute top-20 left-10 w-32 h-32 bg-gradient-to-br from-indigo-200 to-purple-200 rounded-full opacity-20 animate-pulse"></div>
-                    <div className="absolute top-40 right-20 w-24 h-24 bg-gradient-to-br from-purple-200 to-pink-200 rounded-lg opacity-20 animate-bounce"></div>
-                    <div className="absolute bottom-20 left-1/4 w-16 h-16 bg-gradient-to-br from-blue-200 to-indigo-200 rounded-full opacity-20 animate-pulse"></div>
-                    <div className="absolute top-1/3 right-1/3 w-20 h-20 bg-gradient-to-br from-pink-200 to-purple-200 rounded-lg opacity-20 animate-bounce"></div>
-                </div>
-
-                <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-32">
-                    <div className="text-center">
-                        <h1 className="text-5xl md:text-7xl font-bold text-slate-800 mb-8 leading-tight">
-                            Step up your workflow game with{' '}
-                            <span className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                                FlowDraw
-                            </span>
-                        </h1>
-
-                        <p className="text-xl text-slate-600 mb-4 max-w-2xl mx-auto">
-                            Create, edit, and store flowcharts. Collaborate in real time. Access powerful productivity tools.
-                        </p>
-
-                        <p className="text-lg text-slate-500 mb-12">
-                            Help shape the future of visual thinking.
-                        </p>
-
-                        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">
-                            <OutlineButton icon={ArrowRight} onClick={navigateToAuthPage}>
-                                Try it now
-                            </OutlineButton>
-                        </div>
-
-                        {/* Feature Cards */}
-                        <div className="grid md:grid-cols-3 gap-8 max-w-4xl mx-auto">
-                            <FeatureCard
-                                icon={Shapes}
-                                iconBg="bg-gradient-to-br from-indigo-500 to-purple-600"
-                                title="Intuitive Drawing"
-                                description="Create beautiful flowcharts and diagrams with our intuitive drawing tools."
-                            />
-                            <FeatureCard
-                                icon={Users}
-                                iconBg="bg-gradient-to-br from-purple-500 to-pink-600"
-                                title="Real-time Collaboration"
-                                description="Work together with your team in real-time, no matter where you are."
-                            />
-                            <FeatureCard
-                                icon={BrainCircuit}
-                                iconBg="bg-gradient-to-br from-pink-500 to-red-600"
-                                title="AI Assisted Flowcharting"
-                                description="Describe your process in plain language and instantly convert your words into flowcharts with AI."
-                                rotateIcon
-                            />
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Features Section */}
-            <section className="py-20 bg-white">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="text-center mb-16">
-                        <h2 className="text-3xl md:text-4xl font-bold text-slate-800 mb-4">
-                            Everything you need to create amazing diagrams
-                        </h2>
-                        <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-                            Powerful tools that make diagramming intuitive and collaborative
-                        </p>
-                    </div>
-
-                    <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-                        <div className="text-center">
-                            <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center mb-4 mx-auto">
-                                <MousePointer className="w-8 h-8 text-white" />
-                            </div>
-                            <h3 className="text-lg font-semibold text-slate-800 mb-2">Precise Controls</h3>
-                            <p className="text-slate-600">Fine-tune every element with precise positioning and styling controls.</p>
-                        </div>
-                        <div className="text-center">
-                            <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-2xl flex items-center justify-center mb-4 mx-auto">
-                                <GitMerge className="w-8 h-8 text-white" />
-                            </div>
-                            <h3 className="text-lg font-semibold text-slate-800 mb-2">Smart Connectors</h3>
-                            <p className="text-slate-600">Keep your diagrams clean with connectors that automatically route between shapes.</p>
-                        </div>
-                        <div className="text-center">
-                            <div className="w-16 h-16 bg-gradient-to-br from-pink-500 to-red-600 rounded-2xl flex items-center justify-center mb-4 mx-auto">
-                                <Download className="w-8 h-8 text-white" />
-                            </div>
-                            <h3 className="text-lg font-semibold text-slate-800 mb-2">Export Options</h3>
-                            <p className="text-slate-600">Export your diagrams in multiple formats including PNG, SVG, and PDF.</p>
-                        </div>
-                        <div className="text-center">
-                            <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center mb-4 mx-auto">
-                                <Share2 className="w-8 h-8 text-white" />
-                            </div>
-                            <h3 className="text-lg font-semibold text-slate-800 mb-2">Easy Sharing</h3>
-                            <p className="text-slate-600">Share your work instantly with team members and stakeholders.</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Footer */}
-            <footer className="bg-slate-900 text-white py-16">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="grid md:grid-cols-4 gap-8">
-                        <div>
-                            <Logo className="mb-4" />
-                            <p className="text-slate-400 mb-4">
-                                The open-source drawing tool for creating beautiful diagrams and flowcharts.
-                            </p>
-                            <div className="flex space-x-4">
-                                <Github className="w-5 h-5 text-slate-400 hover:text-white cursor-pointer transition-colors" />
-                                <Star className="w-5 h-5 text-slate-400 hover:text-white cursor-pointer transition-colors" />
-                            </div>
-                        </div>
-                        <FooterLinkList
-                            title="Product"
-                            links={[
-                                { label: "Features", href: "#" },
-                                { label: "Pricing", href: "#" },
-                                { label: "Roadmap", href: "#" },
-                                { label: "Updates", href: "#" }
-                            ]}
-                        />
-                        <FooterLinkList
-                            title="Resources"
-                            links={[
-                                { label: "Documentation", href: "#" },
-                                { label: "Tutorials", href: "#" },
-                                { label: "Blog", href: "#" },
-                                { label: "Community", href: "#" }
-                            ]}
-                        />
-                        <FooterLinkList
-                            title="Company"
-                            links={[
-                                { label: "About", href: "#" },
-                                { label: "Privacy", href: "#" },
-                                { label: "Terms", href: "#" },
-                                { label: "Contact", href: "#" }
-                            ]}
-                        />
-                    </div>
-                    <div className="border-t border-slate-800 mt-8 pt-8 text-center text-slate-400">
-                        <p>&copy; 2025 FlowDraw. All rights reserved.</p>
-                    </div>
-                </div>
-            </footer>
+export default function Home() {
+  const { user } = useAuthContext();
+  const workspace = user ? "/dashboard" : "/auth?mode=signup";
+  return <div className="fd-product">
+    <header className="fd-topbar">
+      <Brand />
+      <nav aria-label="Product navigation" className="fd-marketing-nav"><a href="#product">Product</a><a href="#use-cases">Use cases</a></nav>
+      <div className="fd-actions">
+        {!user && <Link to="/auth">Sign in</Link>}
+        <Link className="fd-button fd-primary" to={workspace}>{user ? "Open workspace" : "Get started"}</Link>
+      </div>
+    </header>
+    <main className="fd-marketing">
+      <section className="fd-hero">
+        <p className="fd-kicker">The intelligent visual workspace</p>
+        <h1>Think in Systems.<br />Design with Intelligence.</h1>
+        <p className="fd-hero-copy">Design systems, map workflows and turn complex ideas into structured visual models — together, with AI.</p>
+        <p className="fd-vision">Visual design and collaboration are available today. AI assistance is in development.</p>
+        <div className="fd-actions fd-center">
+          <Link className="fd-button fd-primary" to={workspace}>{user ? "Open workspace" : "Start designing"} <ArrowRight size={15} /></Link>
+          <a className="fd-button" href="#product">Explore product <ArrowDown size={15} /></a>
         </div>
-    );
-};
-
-export default Home;
+      </section>
+      <section id="product" aria-label="Product preview"><ProductPreview /></section>
+      <section className="fd-landing-section">
+        <h2>From ideas to structured understanding.</h2>
+        <div className="fd-pillar-grid">{pillars.map(({label, copy}) => <article key={label} className="fd-card">
+          <h3>{label}</h3><p>{copy}</p>
+        </article>)}</div>
+      </section>
+      <section id="use-cases" className="fd-landing-section">
+        <h2>One canvas. Many domains.</h2>
+        <p>A flexible workspace that adapts to what you're designing.</p>
+        <div className="fd-domain-grid">{domains.map(({icon: Icon, label, copy}) => <article key={label} className="fd-card fd-domain">
+          <Icon size={19} aria-hidden="true" /><div><h3>{label}</h3><p>{copy}</p></div>
+        </article>)}</div>
+      </section>
+      <section className="fd-cta">
+        <h2>Make complex ideas clear.</h2><p>Your next design starts with a blank canvas.</p>
+        <Link className="fd-button" to={workspace}>Open workspace <ArrowRight size={15} /></Link>
+      </section>
+      <footer className="fd-footer"><div><Brand /><p>An intelligent visual design workspace.</p><p>Designed and developed by Mayur Shastri.</p></div>
+        <a href="https://github.com/mayur-shastri/flowdraw-monorepo">GitHub ↗</a></footer>
+    </main>
+  </div>;
+}

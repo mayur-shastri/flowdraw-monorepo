@@ -33,6 +33,8 @@ import {
 } from "../editor/layout";
 import type { SidePanelId } from "../editor/layout";
 import { useDiagramSave } from "../hooks/useDiagramSave";
+import { useAppearance } from "../utils/appearance";
+import { workspaceApi, workspaceError } from "../utils/workspaceApi";
 import { toast } from "sonner";
 import axios from "axios";
 import Loading from "./Loading";
@@ -83,11 +85,12 @@ function DrawingApp() {
 
     const [elements, setElements] = useState<DrawElement[]>([]);
     const [connections, setConnections] = useState<Connection[]>([]);
-    const [libraryOpen, setLibraryOpen] = useState(true);
+    const [libraryOpen, setLibraryOpen] = useState(false);
 
     // Editor shell state: panel layout persists across reloads; canvas
     // state (zoom, pan, selection, diagram) is untouched by shell changes.
     const [layout, setLayout] = useState(loadLayout);
+    const [appearance, setAppearance] = useAppearance();
     const [accessLevel, setAccessLevel] = useState<"OWNER" | "EDIT" | "VIEW" | null>(null);
     const canEdit = accessLevel === "OWNER" || accessLevel === "EDIT";
     const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -302,7 +305,6 @@ function DrawingApp() {
 
     // Shell: apply theme, persist layout. Canvas state is never touched here.
     useEffect(() => {
-        document.documentElement.classList.toggle("dark", layout.theme === "dark");
         saveLayout(layout);
     }, [layout]);
 
@@ -314,17 +316,16 @@ function DrawingApp() {
     }, [saveDiagram, diagramTitle, canEdit]);
 
     const handleRename = useCallback(async (title: string) => {
-        if (!canEdit) return;
-        if (title.trim() === (diagramTitle ?? "")) return;
-        setSaveStatus("saving");
-        const ok = await saveDiagram(title);
-        if (ok) {
-            setDiagramTitle(title.trim());
-            setSaveStatus("saved");
-        } else {
-            setSaveStatus("error");
+        if (!canEdit || !currentDiagramId || title.trim() === (diagramTitle ?? "")) return;
+        try {
+            const updated = await workspaceApi<{ title: string }>(`/diagrams/workspace/${encodeURIComponent(currentDiagramId)}/title`, {
+                method: "PATCH", data: { title },
+            });
+            setDiagramTitle(updated.title);
+        } catch (error) {
+            toast.error(workspaceError(error));
         }
-    }, [saveDiagram, diagramTitle, canEdit]);
+    }, [currentDiagramId, diagramTitle, canEdit]);
 
     const handleRailSelect = useCallback((panel: SidePanelId | null) => {
         if (panel === "components") {
@@ -728,7 +729,7 @@ function DrawingApp() {
                     peerNameRef
                 }}
             >
-                <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-gray-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+                <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-gray-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
                     {loadIssue === "cached" && (
                         <div role="status" className="bg-amber-100 px-4 py-2 text-sm text-amber-950">
                             Showing the local copy while the server is unavailable.
@@ -779,9 +780,9 @@ function DrawingApp() {
                             />
                         )}
                         {(layout.activePanel === "layers" || layout.activePanel === "history" || layout.activePanel === "settings") && (
-                            <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-                                <div className="flex h-12 shrink-0 items-center border-b border-slate-200 px-3 dark:border-slate-800">
-                                    <span className="text-sm font-semibold capitalize text-slate-900 dark:text-slate-100">
+                            <aside className="flex w-60 shrink-0 flex-col border-r border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+                                <div className="flex h-12 shrink-0 items-center border-b border-neutral-200 px-3 dark:border-neutral-800">
+                                    <span className="text-sm font-semibold capitalize text-neutral-900 dark:text-neutral-100">
                                         {layout.activePanel}
                                     </span>
                                     <div className="flex-1" />
@@ -789,7 +790,7 @@ function DrawingApp() {
                                         type="button"
                                         title="Close panel"
                                         onClick={() => setLayout(prev => ({ ...prev, activePanel: null }))}
-                                        className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                        className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                                     >
                                         ×
                                     </button>
@@ -811,14 +812,14 @@ function DrawingApp() {
                                 )}
                                 {layout.activePanel === "settings" && (
                                     <SettingsPanel
-                                        theme={layout.theme}
-                                        onThemeChange={(theme) => setLayout(prev => ({ ...prev, theme }))}
+                                        theme={appearance}
+                                        onThemeChange={setAppearance}
                                         onResetLayout={() => setLayout(resetLayout())}
                                     />
                                 )}
                             </aside>
                         )}
-                        <div className="relative min-w-0 flex-1 bg-white dark:bg-slate-950">
+                        <div className="relative min-w-0 flex-1 bg-white">
                             <Canvas canEdit={canEdit} peerCanEditRef={peerCanEditRef} channelVersion={channelVersion}
                                 setPeerElements={setElements} setPeerConnections={setConnections} />
                             <LibraryFlyout

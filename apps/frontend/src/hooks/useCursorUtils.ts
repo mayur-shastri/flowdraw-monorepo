@@ -14,7 +14,7 @@ export function useCursorUtils(canvasRef: React.RefObject<HTMLCanvasElement>) {
   const handleSize = 8 / scale;
   const tolerance = handleSize * 1.5;
 
-  const isPointNearLine = (p1: Point, p2: Point, point: Point, _tolerance: number) => {
+  const isPointNearLine = (p1: Point, p2: Point, point: Point) => {
     // Check if the point is exactly on the line segment (not just near)
     // Calculate cross product to check collinearity
     const cross = (point.y - p1.y) * (p2.x - p1.x) - (point.x - p1.x) * (p2.y - p1.y);
@@ -42,7 +42,7 @@ export function useCursorUtils(canvasRef: React.RefObject<HTMLCanvasElement>) {
         // Use startPoint and endPoint for hit test
         const { startPoint, endPoint } = element;
         if (
-          isPointNearLine(startPoint, endPoint, point, tolerance * 1.2)
+          isPointNearLine(startPoint, endPoint, point)
         ) {
           return element;
         }

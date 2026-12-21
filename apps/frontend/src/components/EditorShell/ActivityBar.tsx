@@ -37,7 +37,7 @@ export function ActivityBar({ activePanel, assistantOpen, onSelect }: ActivityBa
           "fd-focus relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
           active
             ? "text-indigo-600 dark:text-indigo-400"
-            : "text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300",
+            : "text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-300",
         ].join(" ")}
       >
         {active && (
@@ -54,7 +54,7 @@ export function ActivityBar({ activePanel, assistantOpen, onSelect }: ActivityBa
   return (
     <nav
       aria-label="Editor panels"
-      className="flex shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 dark:border-slate-800 dark:bg-slate-900"
+      className="flex shrink-0 flex-col items-center gap-1 border-r border-neutral-200 bg-white py-2 dark:border-neutral-800 dark:bg-neutral-900"
       style={{ width: "var(--fd-rail-w)" }}
     >
       {items.map(({ id, label, Icon }) => renderButton(id, label, Icon))}

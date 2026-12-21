@@ -54,7 +54,7 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
     <div
       role="dialog"
       aria-label="Insert component"
-      className="fixed z-50 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+      className="fixed z-50 w-72 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
       style={{ left, top }}
     >
       <input
@@ -79,11 +79,11 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
         }}
         placeholder="Type a component…"
         aria-label="Component search"
-        className="fd-focus w-full border-b border-slate-100 bg-transparent px-3 py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400 dark:border-slate-800 dark:text-slate-100"
+        className="fd-focus w-full border-b border-neutral-100 bg-transparent px-3 py-2 text-[13px] text-neutral-800 outline-none placeholder:text-neutral-400 dark:border-neutral-800 dark:text-neutral-100"
       />
       <div className="fd-scroll max-h-64 overflow-y-auto p-1">
         {results.length === 0 && (
-          <p className="px-3 py-4 text-center text-xs text-slate-400">
+          <p className="px-3 py-4 text-center text-xs text-neutral-400">
             {query.trim() === "" ? "No recent components." : `No match for “${query}”.`}
           </p>
         )}
@@ -97,7 +97,7 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
               aria-selected={i === activeIndex}
               className={[
                 "fd-focus flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-                i === activeIndex ? "bg-indigo-50 dark:bg-indigo-950" : "",
+                i === activeIndex ? "bg-neutral-100 dark:bg-neutral-800" : "",
               ].join(" ")}
             >
               <span
@@ -106,10 +106,10 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
                 dangerouslySetInnerHTML={{ __html: def.svg }}
               />
               <span className="min-w-0">
-                <span className="fd-ellipsis block text-[13px] text-slate-700 dark:text-slate-200">
+                <span className="fd-ellipsis block text-[13px] text-neutral-700 dark:text-neutral-200">
                   {def.name}
                 </span>
-                <span className="fd-ellipsis block text-[11px] capitalize text-slate-400">
+                <span className="fd-ellipsis block text-[11px] capitalize text-neutral-400">
                   {def.category}
                 </span>
               </span>
@@ -117,7 +117,7 @@ export function SlashPicker({ x, y, panOffset, scale, onClose }: SlashPickerProp
           ) : null
         )}
       </div>
-      <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400 dark:border-slate-800">
+      <p className="border-t border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-400 dark:border-neutral-800">
         ↑↓ navigate · Enter place at cursor · Esc dismiss
       </p>
     </div>

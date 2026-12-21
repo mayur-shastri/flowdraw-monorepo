@@ -47,10 +47,10 @@ export function LibraryFlyout({ open, pinned, onTogglePin, onClose, onPlaced }: 
       ref={ref}
       role="dialog"
       aria-label="Component library"
-      className="absolute bottom-3 left-3 top-14 z-30 flex w-80 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+      className="absolute bottom-3 left-3 top-14 z-30 flex w-80 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
     >
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-slate-100 px-2 dark:border-slate-800">
-        <span className="px-1 text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-neutral-100 px-2 dark:border-neutral-800">
+        <span className="px-1 text-[13px] font-semibold text-neutral-700 dark:text-neutral-200">
           Components
         </span>
         <div className="flex-1" />
@@ -59,7 +59,7 @@ export function LibraryFlyout({ open, pinned, onTogglePin, onClose, onPlaced }: 
           title={pinned ? "Unpin library" : "Pin library open"}
           aria-pressed={pinned}
           onClick={onTogglePin}
-          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800"
         >
           {pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
         </button>
@@ -67,7 +67,7 @@ export function LibraryFlyout({ open, pinned, onTogglePin, onClose, onPlaced }: 
           type="button"
           title="Close library (Esc)"
           onClick={onClose}
-          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800"
         >
           <X className="h-4 w-4" />
         </button>

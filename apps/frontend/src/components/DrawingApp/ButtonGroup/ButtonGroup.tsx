@@ -70,7 +70,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const slug = (diagramTitle ?? "diagram").replace(/[^\w\-]+/g, "-").toLowerCase();
+  const slug = (diagramTitle ?? "diagram").replace(/[^\w-]+/g, "-").toLowerCase();
 
   const exportSvgFile = () => {
     const svg = exportDiagramSvg(elements, connections);
@@ -214,8 +214,8 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
         className={[
           "inline-flex items-center justify-center",
           embedded
-            ? "rounded-md px-2 py-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-            : "rounded-lg border border-slate-200 bg-white/90 backdrop-blur px-3 py-2 shadow-sm",
+            ? "rounded-md px-2 py-2 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            : "rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2",
           "hover:shadow transition",
           "focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
         ].join(" ")}
@@ -233,7 +233,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
           aria-label="Canvas actions"
           className={[
             "absolute right-0 mt-2 w-56 origin-top-right z-50",
-            "rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900",
+            "rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900",
           ].join(" ")}
         >
           <button
@@ -243,7 +243,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               setShowInvite(true);
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <UserPlus className="h-4 w-4" />
             Invite collaborators…
@@ -258,13 +258,13 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               setNewTitle(diagramTitle ?? "");           // <-- CHANGED: prefill
               setShowSave(true);
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <SaveIcon className="h-4 w-4" />
             Save diagram
           </button>
 
-          <div className="my-1 h-px bg-slate-100" />
+          <div className="my-1 h-px bg-neutral-100" />
 
           <button
             role="menuitem"
@@ -272,7 +272,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               exportSvgFile();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <Download className="h-4 w-4" />
             Export SVG
@@ -284,7 +284,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               exportPngFile();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <ImageDown className="h-4 w-4" />
             Export PNG
@@ -296,7 +296,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               exportJsonFile();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <FileJson className="h-4 w-4" />
             Export JSON
@@ -308,7 +308,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
               closeMenu();
               if (canEdit) fileRef.current?.click();
             }}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <FileUp className="h-4 w-4" />
             Import JSON…
@@ -331,18 +331,19 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
       {/* Invite modal */}
       {showInvite && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30">
-          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm relative">
+          <div role="dialog" aria-modal="true" aria-labelledby="invite-dialog-title" className="bg-[var(--surface)] text-[var(--ink)] rounded-lg border border-[var(--line)] p-5 w-[calc(100%-24px)] max-w-sm relative">
             <button
-              className="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              className="absolute top-2 right-2 text-neutral-400 hover:text-neutral-700"
               onClick={() => setShowInvite(false)}
               title="Close"
             >
               <X className="w-5 h-5" />
             </button>
-            <h2 className="text-lg font-semibold mb-4">Invite to Collaborate</h2>
+            <h2 id="invite-dialog-title" className="text-lg font-semibold mb-4">Invite to collaborate</h2>
             <form onSubmit={handleInviteSubmit} className="space-y-4">
               <input
                 type="email"
+                aria-label="Recipient email"
                 className="w-full border rounded px-3 py-2"
                 placeholder="Enter email address"
                 value={email}
@@ -351,6 +352,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
                 autoFocus
               />
               <select
+                aria-label="Access"
                 className="w-full border rounded px-3 py-2"
                 value={access}
                 onChange={(e) => setAccess(e.target.value)}
@@ -373,9 +375,9 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
       {/* Save modal (rename inline) */}
       {showSave && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30">
-          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm relative">
+          <div role="dialog" aria-modal="true" aria-label="Save diagram" className="bg-[var(--surface)] text-[var(--ink)] rounded-lg border border-[var(--line)] p-5 w-[calc(100%-24px)] max-w-sm relative">
             <button
-              className="absolute top-2 right-2 text-slate-400 hover:text-slate-700"
+              className="absolute top-2 right-2 text-neutral-400 hover:text-neutral-700"
               onClick={() => {
                 setShowSave(false);
                 setNewTitle("");
@@ -386,7 +388,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             </button>
 
             <h2 className="text-lg font-semibold mb-3">Save Diagram</h2>
-            <label className="block text-sm text-slate-600 mb-2" htmlFor="diagram-title">
+            <label className="block text-sm text-neutral-600 mb-2" htmlFor="diagram-title">
               Rename (optional)
             </label>
             <input
@@ -402,7 +404,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50"
+                className="rounded-md border border-neutral-200 px-3 py-2 text-sm hover:bg-neutral-50"
                 onClick={() => {
                   setShowSave(false);
                   setNewTitle("");

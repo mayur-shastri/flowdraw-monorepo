@@ -1,4 +1,4 @@
-export const setItemLocalStorage = (key: string, value: any, ttl? : number) => {
+export const setItemLocalStorage = (key: string, value: unknown, ttl? : number) => {
    const item = {
        value,
        expiry: ttl ? Date.now() + ttl : null
@@ -6,7 +6,7 @@ export const setItemLocalStorage = (key: string, value: any, ttl? : number) => {
    localStorage.setItem(key, JSON.stringify(item));
 };
 
-export const getItemLocalStorage = (key: string): any => {
+export const getItemLocalStorage = (key: string): unknown => {
    try {
        const item = localStorage.getItem(key);
        if (!item) return null;

@@ -9,9 +9,11 @@ import Error from "./pages/Error";
 import AuthCallback from "./pages/AuthCallback";
 import { DiagramProvider } from "./contexts/DiagramContext/DiagramProvider";
 import { Toaster } from "sonner";
-import Invitations from "./pages/Invitations";
+import ResetPassword from "./pages/ResetPassword";
+import { useApplyAppearance } from "./utils/appearance";
 
 function App() {
+  useApplyAppearance();
   return (
     <BrowserRouter>
       <Toaster position="top-right" richColors />
@@ -20,11 +22,8 @@ function App() {
           <Routes>
             <Route path="/auth" element={<SignUp />} />
             <Route path="/" element={<Home />} />
-            <Route path="/auth/callback" element={
-              <PrivateRoute>
-                <AuthCallback />
-              </PrivateRoute>
-            } />
+            <Route path="/auth/callback" element={<AuthCallback />} />
+            <Route path="/auth/reset" element={<ResetPassword />} />
             <Route path="/dashboard" element={
               <PrivateRoute>
                 <Dashboard />
@@ -37,7 +36,7 @@ function App() {
             } />
             <Route path="/invitations" element={
               <PrivateRoute>
-                <Invitations />
+                <Dashboard />
               </PrivateRoute>
             } />
             {/* Catch-all route for 404 */}

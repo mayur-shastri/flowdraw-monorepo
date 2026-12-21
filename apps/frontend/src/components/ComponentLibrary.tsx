@@ -5,6 +5,7 @@ import {
   TECH_ICONS,
   getTechIcon,
   searchTechIcons,
+  tintedSvg,
   type TechIconDef,
 } from "../icons/techIcons";
 import { getItemLocalStorage, setItemLocalStorage } from "../utils/localStorage";
@@ -42,8 +43,7 @@ function IconButton({ def, onPlace }: { def: TechIconDef; onPlace: (id: string) 
     >
       <span
         className="block h-8 w-8 [&>svg]:h-full [&>svg]:w-full"
-        style={{ color: def.brandColor ?? "#334155" }}
-        dangerouslySetInnerHTML={{ __html: def.svg }}
+        dangerouslySetInnerHTML={{ __html: tintedSvg(def, "currentColor") }}
       />
       <span className="max-w-full truncate text-[11px] leading-tight text-slate-600 dark:text-slate-400">
         {def.name}

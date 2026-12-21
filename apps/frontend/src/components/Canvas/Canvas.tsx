@@ -101,7 +101,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
   const { resizeElements, rotateElements, setOriginalElements, setRotationStartPoint } = useRotateAndResizeElements();
   const { translateElements, setTranslationStartPositions } = useTranslateElements();
 
-  const { peerStates, setMyState, peerIdRef } = useWebRTC({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
+  const { peerStates, setMyState } = useWebRTC({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
 
   const handleContextMenu = (event: React.MouseEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -1016,13 +1016,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       });
 
       setCurrentElement(null);
-    } else if (isEditingArrow) {
-      if (selectedElementIds && selectedElementIds[0]) {
-        const arrow = elements.find(e => e.id === selectedElementIds[0]);
-        if (arrow && arrow.type === 'arrow') {
-        }
-      }
-    } else if (isDrawing && currentElement && tool !== 'selection') { //insert other types of new elements to elements array
+    } else if (!isEditingArrow && isDrawing && currentElement && tool !== 'selection') { //insert other types of new elements to elements array
       setElements(prev => [...prev, currentElement]);
     }
 
@@ -1208,7 +1202,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, peerCanEditRef, channelVersion
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (!ctx) return;
-      renderPeerStates(peerStates, canvasRef, panOffset, scale, peerIdRef);
+      renderPeerStates(peerStates, canvasRef, panOffset, scale);
     }
 
     peerStateRenderer();

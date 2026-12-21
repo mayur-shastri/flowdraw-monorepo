@@ -40,8 +40,8 @@ const STROKE_WIDTHS = [1, 2, 4, 8];
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="border-b border-slate-100 px-3 py-2.5 dark:border-slate-800">
-      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+    <section className="border-b border-neutral-100 px-3 py-2.5 dark:border-neutral-800">
+      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
         {title}
       </h3>
       {children}
@@ -74,7 +74,7 @@ function NumberField({
     }
   };
   return (
-    <label className="flex min-w-0 items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+    <label className="flex min-w-0 items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
       <span className="w-4 shrink-0">{label}</span>
       <input
         type="number"
@@ -86,7 +86,7 @@ function NumberField({
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
         aria-label={label}
-        className="fd-focus h-7 w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="fd-focus h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
       />
     </label>
   );
@@ -116,13 +116,13 @@ function Swatches({
           aria-pressed={active === color}
           onClick={() => onPick(color)}
           className={[
-            "fd-focus h-5 w-5 rounded-full border border-slate-300 dark:border-slate-600",
+            "fd-focus h-5 w-5 rounded-full border border-neutral-300 dark:border-neutral-600",
             active === color ? "ring-2 ring-indigo-500 ring-offset-1" : "",
           ].join(" ")}
           style={{ backgroundColor: color }}
         />
       ))}
-      {mixed && <span className="text-[11px] text-slate-400">Mixed</span>}
+      {mixed && <span className="text-[11px] text-neutral-400">Mixed</span>}
     </div>
   );
 }
@@ -159,13 +159,13 @@ export function Inspector({
   return (
     <aside
       aria-label="Properties"
-      className="flex w-64 shrink-0 flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      className="flex w-64 shrink-0 flex-col border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex h-12 shrink-0 items-center border-b border-slate-200 px-3 dark:border-slate-800">
-        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="flex h-12 shrink-0 items-center border-b border-neutral-200 px-3 dark:border-neutral-800">
+        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
           Properties
         </span>
-        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] capitalize text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] capitalize text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
           {selectedElements.length > 1
             ? `${selectedElements.length} selected`
             : (single?.type ?? "")}
@@ -181,7 +181,7 @@ export function Inspector({
               placeholder={isConnector ? "Connector label" : "Label"}
               onChange={(e) => onTextChange?.(e.target.value)}
               aria-label="Element label"
-              className="fd-focus h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="fd-focus h-7 w-full rounded-md border border-neutral-200 bg-white px-2 text-xs text-neutral-800 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
             />
           </Section>
         )}
@@ -204,7 +204,7 @@ export function Inspector({
         )}
 
         <Section title="Appearance">
-          <p className="mb-1 text-[11px] text-slate-400">Stroke</p>
+          <p className="mb-1 text-[11px] text-neutral-400">Stroke</p>
           <Swatches
             colors={SWATCHES}
             label="Stroke color"
@@ -221,10 +221,10 @@ export function Inspector({
                 aria-pressed={style.strokeWidth === w && selectedElements.length === 1}
                 onClick={() => onStyleChange({ strokeWidth: w })}
                 className={[
-                  "fd-focus flex h-6 flex-1 items-center justify-center rounded border border-slate-200 dark:border-slate-700",
+                  "fd-focus flex h-6 flex-1 items-center justify-center rounded border border-neutral-200 dark:border-neutral-700",
                   style.strokeWidth === w && selectedElements.length === 1
-                    ? "bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-950"
-                    : "hover:bg-slate-50 dark:hover:bg-slate-800",
+                    ? "bg-neutral-100 ring-1 ring-indigo-500 dark:bg-neutral-800"
+                    : "hover:bg-neutral-50 dark:hover:bg-neutral-800",
                 ].join(" ")}
               >
                 <span className="rounded-full bg-current" style={{ width: Math.min(w * 2, 8), height: Math.min(w * 2, 8) }} />
@@ -232,7 +232,7 @@ export function Inspector({
             ))}
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <span className="text-[11px] text-slate-400">Opacity</span>
+            <span className="text-[11px] text-neutral-400">Opacity</span>
             <input
               type="range"
               min="0.1"
@@ -243,7 +243,7 @@ export function Inspector({
               aria-label="Opacity"
               className="h-1 flex-1"
             />
-            <span className="w-9 text-right text-[11px] text-slate-500">
+            <span className="w-9 text-right text-[11px] text-neutral-500">
               {opacityValues.size === 1 ? `${Math.round(first.style.opacity * 100)}%` : "Mixed"}
             </span>
           </div>
@@ -265,10 +265,10 @@ export function Inspector({
                   onClick={() => onStyleChange({ fillStyle })}
                   aria-pressed={style.fillStyle === fillStyle}
                   className={[
-                    "fd-focus h-6 flex-1 rounded border border-slate-200 text-[11px] capitalize dark:border-slate-700",
+                    "fd-focus h-6 flex-1 rounded border border-neutral-200 text-[11px] capitalize dark:border-neutral-700",
                     style.fillStyle === fillStyle
-                      ? "bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-950"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800",
+                      ? "bg-neutral-100 ring-1 ring-indigo-500 dark:bg-neutral-800"
+                      : "hover:bg-neutral-50 dark:hover:bg-neutral-800",
                   ].join(" ")}
                 >
                   {fillStyle}
@@ -289,10 +289,10 @@ export function Inspector({
                   aria-pressed={(singleArrow.routing ?? "orthogonal") === mode}
                   title={mode === "orthogonal" ? "Elbow routing" : mode === "straight" ? "Direct line" : "Smooth curve"}
                   className={[
-                    "fd-focus h-7 flex-1 rounded border border-slate-200 text-[11px] capitalize dark:border-slate-700",
+                    "fd-focus h-7 flex-1 rounded border border-neutral-200 text-[11px] capitalize dark:border-neutral-700",
                     (singleArrow.routing ?? "orthogonal") === mode
-                      ? "bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-950"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800",
+                      ? "bg-neutral-100 ring-1 ring-indigo-500 dark:bg-neutral-800"
+                      : "hover:bg-neutral-50 dark:hover:bg-neutral-800",
                   ].join(" ")}
                 >
                   {mode === "orthogonal" ? "Elbow" : mode}
@@ -312,10 +312,10 @@ export function Inspector({
                   onClick={() => onLineStyleChange(mode)}
                   aria-pressed={((singleArrow?.lineStyle ?? singleLine?.lineStyle) ?? "solid") === mode}
                   className={[
-                    "fd-focus h-7 flex-1 rounded border border-slate-200 text-[11px] capitalize dark:border-slate-700",
+                    "fd-focus h-7 flex-1 rounded border border-neutral-200 text-[11px] capitalize dark:border-neutral-700",
                     ((singleArrow?.lineStyle ?? singleLine?.lineStyle) ?? "solid") === mode
-                      ? "bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-950"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800",
+                      ? "bg-neutral-100 ring-1 ring-indigo-500 dark:bg-neutral-800"
+                      : "hover:bg-neutral-50 dark:hover:bg-neutral-800",
                   ].join(" ")}
                 >
                   {mode}
@@ -328,10 +328,10 @@ export function Inspector({
                 onClick={() => onStartArrowChange(!singleArrow.startArrow)}
                 aria-pressed={!!singleArrow.startArrow}
                 className={[
-                  "fd-focus mt-1.5 h-7 w-full rounded border border-slate-200 text-[11px] dark:border-slate-700",
+                  "fd-focus mt-1.5 h-7 w-full rounded border border-neutral-200 text-[11px] dark:border-neutral-700",
                   singleArrow.startArrow
-                    ? "bg-indigo-50 ring-1 ring-indigo-500 dark:bg-indigo-950"
-                    : "hover:bg-slate-50 dark:hover:bg-slate-800",
+                    ? "bg-neutral-100 ring-1 ring-indigo-500 dark:bg-neutral-800"
+                    : "hover:bg-neutral-50 dark:hover:bg-neutral-800",
                 ].join(" ")}
                 title="Toggle bidirectional arrowheads"
               >
@@ -348,7 +348,7 @@ export function Inspector({
                 <button
                   key={mode}
                   type="button"
-                  className="fd-focus h-7 flex-1 rounded border border-slate-200 px-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="fd-focus h-7 flex-1 rounded border border-neutral-200 px-1 text-[11px] text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                   onClick={() => onAlign(mode)}
                   title={`Align ${mode}`}
                 >
@@ -357,7 +357,7 @@ export function Inspector({
               ))}
               <button
                 type="button"
-                className="fd-focus h-7 flex-1 rounded border border-slate-200 px-1 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="fd-focus h-7 flex-1 rounded border border-neutral-200 px-1 text-[11px] text-neutral-600 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 onClick={() => onDistribute("horizontal")}
                 disabled={selectedElements.length < 3}
                 title="Distribute horizontally"
@@ -366,7 +366,7 @@ export function Inspector({
               </button>
               <button
                 type="button"
-                className="fd-focus h-7 flex-1 rounded border border-slate-200 px-1 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="fd-focus h-7 flex-1 rounded border border-neutral-200 px-1 text-[11px] text-neutral-600 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 onClick={() => onDistribute("vertical")}
                 disabled={selectedElements.length < 3}
                 title="Distribute vertically"
@@ -378,7 +378,7 @@ export function Inspector({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-slate-200 p-2 dark:border-slate-800">
+      <div className="shrink-0 border-t border-neutral-200 p-2 dark:border-neutral-800">
         <button
           type="button"
           onClick={onDelete}

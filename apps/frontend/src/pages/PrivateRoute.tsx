@@ -1,6 +1,6 @@
 import { Navigate} from "react-router-dom";
 import { useEffect, useState } from "react";
-import { isSupabaseConfigured } from "../utils/supabaseClient";
+import { isSupabaseConfigured, supabase } from "../utils/supabaseClient";
 import Loading from "./Loading";
 import { MissingConfiguration } from "../components/MissingConfiguration";
 import { getSessionForLoad } from "../utils/diagramLoading";
@@ -17,12 +17,15 @@ function PrivateRouteInner({ children }: { children: JSX.Element }) {
 
     useEffect(() => {
         let active = true;
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+            if (event === "SIGNED_OUT") setStatus("signed-out");
+        });
         void getSessionForLoad().then(({ data, error }) => {
             if (active) setStatus(error ? "unavailable" : data.session ? "signed-in" : "signed-out");
         }).catch(() => {
             if (active) setStatus("unavailable");
         });
-        return () => { active = false; };
+        return () => { active = false; subscription.unsubscribe(); };
     }, [attempt]);
 
     if (status === "loading") return <Loading />;

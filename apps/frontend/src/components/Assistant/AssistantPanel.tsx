@@ -43,7 +43,7 @@ function renderMarkdown(text: string, keyPrefix: string) {
         return (
           <code
             key={j}
-            className="rounded bg-slate-100 px-1 font-mono text-[12px] dark:bg-slate-800"
+            className="rounded bg-neutral-100 px-1 font-mono text-[12px] dark:bg-neutral-800"
           >
             {part.slice(1, -1)}
           </code>
@@ -84,8 +84,8 @@ function MessageRow({
         className={[
           "max-w-full rounded-lg px-3 py-2 text-[13px] leading-relaxed",
           isUser
-            ? "bg-indigo-600 text-white"
-            : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+            ? "bg-[var(--action)] text-[var(--on-action)]"
+            : "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
         ].join(" ")}
       >
         {renderMarkdown(message.text || "…", message.id)}
@@ -98,7 +98,7 @@ function MessageRow({
           {message.toolCalls.map((tool) => (
             <div
               key={tool.id}
-              className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"
+              className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 py-1 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400"
             >
               {tool.status === "running" ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -125,11 +125,11 @@ function MessageRow({
         </div>
       )}
       {message.proposal && (
-        <div className="mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-2.5 dark:border-indigo-900 dark:bg-indigo-950/40">
-          <p className="text-[13px] font-medium text-slate-800 dark:text-slate-100">
+        <div className="mt-1.5 rounded-lg border border-indigo-200 bg-neutral-100/50 p-2.5 dark:border-indigo-900 dark:bg-neutral-800/40">
+          <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
             {message.proposal.title}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
             {message.proposal.summary}
           </p>
           {message.proposal.status === "pending" && onApplyProposal && onRevertProposal ? (
@@ -144,7 +144,7 @@ function MessageRow({
               <button
                 type="button"
                 onClick={() => onRevertProposal(message.proposal!.id)}
-                className="fd-focus h-7 flex-1 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-white dark:border-slate-700 dark:text-slate-300"
+                className="fd-focus h-7 flex-1 rounded-md border border-neutral-200 text-xs text-neutral-600 hover:bg-white dark:border-neutral-700 dark:text-neutral-300"
               >
                 Revert
               </button>
@@ -163,7 +163,7 @@ function MessageRow({
             <button
               type="button"
               onClick={onRetry}
-              className="fd-focus h-6 shrink-0 rounded-md border border-slate-200 px-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+              className="fd-focus h-6 shrink-0 rounded-md border border-neutral-200 px-2 text-xs text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300"
             >
               Retry
             </button>
@@ -270,12 +270,12 @@ export function AssistantPanel({
   return (
     <aside
       aria-label="Assistant"
-      className="relative flex shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      className="relative flex shrink-0 flex-col border-r border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
       style={{ width }}
     >
       {/* Header */}
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-slate-200 px-3 dark:border-slate-800">
-        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-neutral-200 px-3 dark:border-neutral-800">
+        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
           Assistant
         </span>
         <div className="flex-1" />
@@ -283,7 +283,7 @@ export function AssistantPanel({
           type="button"
           title="New conversation"
           onClick={clear}
-          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -291,7 +291,7 @@ export function AssistantPanel({
           type="button"
           title="Conversation history"
           onClick={clear}
-          className="fd-focus hidden h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+          className="fd-focus hidden h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800"
         >
           <History className="h-4 w-4" />
         </button>
@@ -299,7 +299,7 @@ export function AssistantPanel({
           type="button"
           title="Collapse assistant"
           onClick={onClose}
-          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+          className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -309,10 +309,10 @@ export function AssistantPanel({
       <div ref={scrollRef} className="fd-scroll flex-1 space-y-3 overflow-y-auto p-3">
         {messages.length === 0 ? (
           <div className="py-8 text-center">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
               Design with words
             </p>
-            <p className="mx-auto mt-1 max-w-56 text-xs leading-relaxed text-slate-400">
+            <p className="mx-auto mt-1 max-w-56 text-xs leading-relaxed text-neutral-400">
               {runtime.connected
                 ? "Describe a change. Review the proposal, then apply it."
                 : "The agent harness is not connected yet."}
@@ -332,7 +332,7 @@ export function AssistantPanel({
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 border-t border-slate-200 p-3 dark:border-slate-800">
+      {runtime.connected && <div className="shrink-0 border-t border-neutral-200 p-3 dark:border-neutral-800">
         {(contextRefs.length > 0 || selectionCount > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             {selectionCount > 0 && (
@@ -340,7 +340,7 @@ export function AssistantPanel({
                 type="button"
                 onClick={onAttachSelection}
                 title={`Attach current selection (${selectionCount}) as context`}
-                className="fd-focus inline-flex h-6 items-center gap-1 rounded-md border border-dashed border-slate-300 px-1.5 text-[11px] text-slate-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-600 dark:hover:border-indigo-500"
+                className="fd-focus inline-flex h-6 items-center gap-1 rounded-md border border-dashed border-neutral-300 px-1.5 text-[11px] text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-600 dark:hover:border-indigo-500"
               >
                 <Paperclip className="h-3 w-3" />
                 Attach selection
@@ -366,8 +366,8 @@ export function AssistantPanel({
                   className={[
                     "inline-flex h-6 max-w-44 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-[11px]",
                     alive
-                      ? "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-300"
-                      : "border-slate-200 text-slate-400 line-through dark:border-slate-700",
+                      ? "border-indigo-200 bg-neutral-100 text-indigo-700 dark:border-indigo-900 dark:bg-neutral-800 dark:text-indigo-300"
+                      : "border-neutral-200 text-neutral-400 line-through dark:border-neutral-700",
                   ].join(" ")}
                 >
                   <Box className="h-3 w-3 shrink-0" />
@@ -391,7 +391,7 @@ export function AssistantPanel({
               <button
                 type="button"
                 onClick={() => setRefsExpanded(true)}
-                className="fd-focus inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400"
+                className="fd-focus inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-indigo-600 hover:bg-neutral-100 dark:text-indigo-400"
               >
                 +{contextRefs.length - 3} more · view all
               </button>
@@ -400,14 +400,14 @@ export function AssistantPanel({
               <button
                 type="button"
                 onClick={() => setRefsExpanded(false)}
-                className="fd-focus inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400"
+                className="fd-focus inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-indigo-600 hover:bg-neutral-100 dark:text-indigo-400"
               >
                 Show less
               </button>
             )}
           </div>
         )}
-        <div className="rounded-lg border border-slate-200 focus-within:border-indigo-500 dark:border-slate-700">
+        <div className="rounded-lg border border-neutral-200 focus-within:border-indigo-500 dark:border-neutral-700">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -425,13 +425,13 @@ export function AssistantPanel({
             }
             disabled={!runtime.connected}
             aria-label="Assistant input"
-            className="fd-scroll max-h-32 w-full resize-none bg-transparent px-3 pt-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-60 dark:text-slate-100"
+            className="fd-scroll max-h-32 w-full resize-none bg-transparent px-3 pt-2 text-[13px] text-neutral-800 outline-none placeholder:text-neutral-400 disabled:opacity-60 dark:text-neutral-100"
           />
           <div className="flex items-center gap-1 px-2 pb-2">
             <div
               role="group"
               aria-label="Mode"
-              className="flex rounded-md bg-slate-100 p-0.5 text-xs dark:bg-slate-800"
+              className="flex rounded-md bg-neutral-100 p-0.5 text-xs dark:bg-neutral-800"
             >
               {(["plan", "build"] as const).map((m) => (
                 <button
@@ -442,8 +442,8 @@ export function AssistantPanel({
                   className={[
                     "fd-focus rounded px-2 py-1 capitalize",
                     mode === m
-                      ? "bg-white text-slate-800 shadow-sm dark:bg-slate-900 dark:text-slate-100"
-                      : "text-slate-400",
+                      ? "bg-white text-neutral-800 shadow-sm dark:bg-neutral-900 dark:text-neutral-100"
+                      : "text-neutral-400",
                   ].join(" ")}
                 >
                   {m}
@@ -456,7 +456,7 @@ export function AssistantPanel({
                 type="button"
                 title="Stop"
                 onClick={() => runtime.stop()}
-                className="fd-focus flex h-8 w-8 items-center justify-center rounded-md bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900"
+                className="fd-focus flex h-8 w-8 items-center justify-center rounded-md bg-neutral-800 text-white dark:bg-neutral-100 dark:text-neutral-900"
               >
                 <Square className="h-3.5 w-3.5" />
               </button>
@@ -474,7 +474,7 @@ export function AssistantPanel({
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Resize handle */}
       <div

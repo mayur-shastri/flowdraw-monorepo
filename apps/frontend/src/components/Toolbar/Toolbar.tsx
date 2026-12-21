@@ -62,13 +62,13 @@ export default function Toolbar({
     [
       "fd-focus flex h-8 w-8 items-center justify-center rounded-md transition-colors",
       isActive
-        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-        : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
+        ? "bg-[var(--action)] text-[var(--on-action)]"
+        : "text-[var(--muted)] hover:bg-[var(--subtle)]",
     ].join(" ");
 
   return (
     <>
-      <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+      <div className="fd-canvas-toolbar absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1">
         <button
           className={buttonClass(activeTool === 'selection' && !panActive)}
           onClick={() => setActiveTool('selection')}

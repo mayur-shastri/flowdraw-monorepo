@@ -23,7 +23,7 @@ const ZoomPanel: React.FC = () => {
     const MAX_SCALE = 5;
 
     return (
-        <div className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 text-sm shadow-md backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+        <div className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 text-sm">
             <button
                 onClick={()=>{
                     return onClickMinus(ZOOM_STEP, MIN_SCALE);

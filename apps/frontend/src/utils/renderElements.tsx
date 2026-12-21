@@ -255,7 +255,7 @@ const renderLine = (ctx: CanvasRenderingContext2D, element: LineElement) => {
   }
 };
 
-const renderCenteredText = (ctx: CanvasRenderingContext2D, element: any) => {
+const renderCenteredText = (ctx: CanvasRenderingContext2D, element: DrawElement) => {
   const { x, y, width, height, style, text } = element;
   if (!text || text.trim() === '') return;
 
