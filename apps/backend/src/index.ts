@@ -6,27 +6,40 @@ import userRouter from './routes/user.route';
 import diagramRouter from './routes/diagram.route';
 import workspaceRouter from './routes/workspace.route';
 import invitationRouter from './routes/collabInvite.route';
-import turnRouter from './routes/turn.route';
+import { createClient, type RedisClientType } from 'redis';
 import { errorMiddleware } from './middleware.ts/error.middleware';
 import prisma from './utils/prismaClient';
 import http from 'http';
 import {Server} from 'socket.io';
-import socketHandlerInstance from './webrtc-signaling/SocketHandler';
+import { collaborationRepository } from './collaboration/repository';
+import { MutationCoordinator } from './collaboration/coordinator';
+import { collaborationRoom, attachCollaboration, revokeSockets } from './collaboration/socket';
+import { redisStore } from './collaboration/store';
+import { collaborationRouter } from './collaboration/http';
 
 const app = express();
 
 const server = http.createServer(app);
-const io = new Server(server, {cors: { origin: '*' }});
-
-void socketHandlerInstance.initialize(io).catch((error) => {
-  console.error("Could not initialize signaling:", error.message);
-  process.exitCode = 1;
-  server.close();
+const allowedOrigins = process.env.CORS_ORIGINS?.split(",").map(origin => origin.trim()).filter(Boolean) ?? [];
+const io = new Server(server, {
+  cors: { origin: allowedOrigins },
+  allowRequest: (request, done) => done(null, !request.headers.origin || allowedOrigins.includes(request.headers.origin)),
+  maxHttpBufferSize: 600 * 1024,
 });
+const redis: RedisClientType = createClient({ url: process.env.REDIS_URL, disableOfflineQueue: true,
+  socket: { connectTimeout: 3000 } });
+redis.on("error", () => console.error("Live collaboration Redis unavailable"));
+void redis.connect().catch(() => console.error("Could not connect live collaboration Redis"));
+const collaboration = new MutationCoordinator(redisStore(redis), collaborationRepository, (id, event) => {
+  io.to(collaborationRoom(id)).emit("collab:" + event.type, event.value);
+});
+attachCollaboration(io, collaboration);
+app.locals.collaboration = {
+  coordinator: collaboration,
+  revoke: (id: string, actor?: string) => revokeSockets(io, id, actor),
+};
 
 const PORT = process.env.PORT || 5000;
-
-const allowedOrigins = process.env.CORS_ORIGINS?.split(",").map((origin) => origin.trim()).filter(Boolean) ?? [];
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -48,7 +61,7 @@ app.get('/', (req, res)=>{
 
 app.get('/health/ready', async (_req, res) => {
   try {
-    const [redisReady] = await Promise.all([socketHandlerInstance.ready(), prisma.$queryRaw`SELECT 1`]);
+    const [redisReady] = await Promise.all([redis.isReady ? redis.ping().then(value => value === "PONG") : Promise.resolve(false), prisma.$queryRaw`SELECT 1`]);
     if (redisReady) {
       res.json({ status: "ok" });
       return;
@@ -61,9 +74,9 @@ app.get('/health/ready', async (_req, res) => {
 
 app.use('/invitations', invitationRouter);
 app.use('/users', userRouter);
-app.use('/diagrams', diagramRouter);
+app.use('/diagrams', collaborationRouter(collaboration), diagramRouter);
 app.use('/diagrams', workspaceRouter);
-app.use('/turn', turnRouter);
+app.get('/turn/get-credentials', (_request, response) => response.status(410).json({ error: "WebRTC support has been retired." }));
 app.use(errorMiddleware);
 
 server.listen(PORT, () => {

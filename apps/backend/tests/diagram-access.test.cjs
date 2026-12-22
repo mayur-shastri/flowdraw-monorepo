@@ -5,8 +5,6 @@ const express = require("express");
 
 process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_SECRET_KEY = "test-key";
-delete process.env.TURN_SECRET;
-delete process.env.TURN_URL;
 
 const supabase = require("../src/utils/supabaseAdmin").default;
 const prisma = require("../src/utils/prismaClient").default;
@@ -14,7 +12,7 @@ const diagrams = require("../src/routes/diagram.route").default;
 const workspace = require("../src/routes/workspace.route").default;
 const users = require("../src/routes/user.route").default;
 const invitations = require("../src/routes/collabInvite.route").default;
-const turn = require("../src/routes/turn.route").default;
+const { collaborationRouter } = require("../src/collaboration/http");
 const { errorMiddleware } = require("../src/middleware.ts/error.middleware");
 
 const roles = { owner: "OWNER", editor: "EDIT", viewer: "VIEW" };
@@ -92,7 +90,7 @@ before(async () => {
     app.use("/diagrams", workspace);
     app.use("/users", users);
     app.use("/invitations", invitations);
-    app.use("/turn", turn);
+    app.use("/diagrams", collaborationRouter({}));
     app.use(errorMiddleware);
     server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -108,52 +106,17 @@ async function request(path, token, method = "GET", payload) {
     return { status: result.status, body: await result.json() };
 }
 
-test("diagram reads and TURN credentials require membership", async () => {
+test("diagram reads require membership and legacy snapshot saves are closed", async () => {
     for (const [user, code] of [["owner", 200], ["editor", 200], ["viewer", 200], ["stranger", 404], ["invalid", 401], [null, 401]]) {
         const read = await request("/diagrams/get/diagram", user);
         assert.equal(read.status, code);
         if (code === 200) assert.equal(read.body.accessLevel, roles[user]);
-        assert.equal((await request("/turn/get-credentials?diagramId=diagram", user)).status, code);
+        const legacy = await request("/diagrams/diagram/update", user, "PATCH", body);
+        assert.equal(legacy.status, code === 401 ? 401 : 410);
     }
-    assert.equal((await request("/turn/get-credentials", "owner")).status, 400);
-});
-
-test("only owner and editor saves report success with the written snapshot", async () => {
-    for (const [user, code] of [["owner", 200], ["editor", 200], ["viewer", 403], ["stranger", 404], [null, 401]]) {
-        const save = await request("/diagrams/diagram/update", user, "PATCH", body);
-        assert.equal(save.status, code);
-        if (code === 200) assert.deepEqual(save.body.updatedDiagram.elements, body.updatedElements);
-    }
-    assert.equal((await request("/diagrams/diagram/update", "owner", "PATCH", { updatedTitle: "Incomplete" })).status, 400);
-    failWrite = true;
-    assert.equal((await request("/diagrams/diagram/update", "owner", "PATCH", body)).status, 500);
-    failWrite = false;
-});
-
-test("legacy snapshots reject new dangling references and protect opaque records", async () => {
-    const future = { id: "future", type: "future-widget", payload: { keep: "exactly" } };
-    stored.elements = [future];
-    try {
-        const omitted = await request("/diagrams/diagram/update", "owner", "PATCH", body);
-        assert.equal(omitted.status, 409);
-        const saved = await request("/diagrams/diagram/update", "editor", "PATCH", {
-            ...body, updatedElements: [...body.updatedElements, future],
-        });
-        assert.equal(saved.status, 200);
-        assert.deepEqual(saved.body.updatedDiagram.elements[1], future);
-        const invalid = await request("/diagrams/diagram/update", "owner", "PATCH", {
-            ...body, updatedElements: [future, ...body.updatedElements, { id: "f", type: "frame", children: ["missing"] }],
-        });
-        assert.equal(invalid.status, 422);
-        assert.match(invalid.body.error, /missing/);
-        const invalidGeometry = await request("/diagrams/diagram/update", "owner", "PATCH", {
-            ...body, updatedElements: [future, { id: "bad-geometry", type: "rectangle", width: "large" }],
-        });
-        assert.equal(invalidGeometry.status, 422);
-        assert.match(invalidGeometry.body.error, /width/);
-    } finally {
-        stored.elements = [];
-    }
+    assert.equal((await request("/diagrams/diagram/save", "owner", "POST", {
+        generation: "generation", revision: 0, token: "token", elements: [],
+    })).status, 400);
 });
 
 test("invitation creation awaits ownership and only the recipient can accept", async () => {

@@ -7,6 +7,7 @@ import type { AuthenticatedRequest } from "../types";
 import { CustomError } from "../utils/CustomError";
 import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import prisma from "../utils/prismaClient";
+import type { MutationCoordinator } from "../collaboration/coordinator";
 
 const router = Router();
 router.use("/workspace", authMiddleware);
@@ -105,27 +106,44 @@ router.post("/workspace/:id/duplicate", asyncHandler<{ id: string }>(async (req,
     res.status(201).json(copy);
 }));
 
+type CollaborationLifecycle = { coordinator: MutationCoordinator; revoke: (id: string, actor?: string) => void };
+
 router.delete("/workspace/:id", asyncHandler<{ id: string }>(async (req, res) => {
     const { user } = req as AuthenticatedRequest;
     const owner = await getUserFromSupabaseId(user!.id);
-    await prisma.$transaction(async tx => {
-        const removed = await tx.diagram.deleteMany({ where: { id: req.params.id, userId: owner.id } });
-        if (!removed.count) throw new CustomError("Owned diagram not found", 404);
-        await tx.collabInvitation.deleteMany({ where: { diagramId: req.params.id } });
-    });
+    const id = req.params.id;
+    const live = req.app.locals.collaboration as CollaborationLifecycle | undefined;
+    const remove = async () => {
+        await prisma.$transaction(async tx => {
+            const removed = await tx.diagram.deleteMany({ where: { id, userId: owner.id } });
+            if (!removed.count) throw new CustomError("Owned diagram not found", 404);
+            await tx.collabInvitation.deleteMany({ where: { diagramId: id } });
+        });
+        live?.revoke(id);
+        await live?.coordinator.delete(id).catch(() => console.error("Could not purge deleted live diagram"));
+    };
+    if (live) await live.coordinator.lifecycle(id, remove);
+    else await remove();
     res.sendStatus(204);
 }));
 
 router.delete("/workspace/:id/membership", asyncHandler<{ id: string }>(async (req, res) => {
     const { user } = req as AuthenticatedRequest;
     const viewer = await getUserFromSupabaseId(user!.id);
-    await prisma.$transaction(async tx => {
-        const key = { userId: viewer.id, diagramId: req.params.id };
-        await tx.$queryRaw`SELECT id FROM "Diagram" WHERE id = ${key.diagramId} FOR UPDATE`;
-        await tx.collabInvitation.deleteMany({ where: key });
-        await tx.collaboration.deleteMany({ where: key });
-        await tx.diagramFavourite.deleteMany({ where: key });
-    });
+    const id = req.params.id;
+    const live = req.app.locals.collaboration as CollaborationLifecycle | undefined;
+    const remove = async () => {
+        await prisma.$transaction(async tx => {
+            const key = { userId: viewer.id, diagramId: id };
+            await tx.$queryRaw`SELECT id FROM "Diagram" WHERE id = ${id} FOR UPDATE`;
+            await tx.collabInvitation.deleteMany({ where: key });
+            await tx.collaboration.deleteMany({ where: key });
+            await tx.diagramFavourite.deleteMany({ where: key });
+        });
+        live?.revoke(id, viewer.id);
+    };
+    if (live) await live.coordinator.lifecycle(id, remove);
+    else await remove();
     res.sendStatus(204);
 }));
 

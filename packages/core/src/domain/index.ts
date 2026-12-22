@@ -9,3 +9,6 @@ export * from "./operations.js";
 export * from "./inspection.js";
 export * from "./composites.js";
 export * from "./history.js";
+export * from "./dependencies.js";
+export * from "./collaboration.js";
+export * from "./commitPatch.js";

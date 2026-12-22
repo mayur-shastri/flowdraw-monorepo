@@ -35,6 +35,11 @@ model Diagram {
   updatedAt     DateTime        @updatedAt
   elements      Json
   connections   Json
+  savedGeneration String?
+  savedRevision Int?
+  savedToken String?
+  savedAt DateTime?
+  savedBy String?
   user          User            @relation("Owner", fields: [userId], references: [id])
   collaborators Collaboration[] @relation("DiagramCollaborations")
   favourites    DiagramFavourite[]
