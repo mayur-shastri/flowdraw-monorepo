@@ -247,6 +247,23 @@ async function main() {
     await redo.click();
     assert.equal((await visible()).some(e=>e.text==="Imported node"),true);
     assert.equal((await store("connections")).filter(c=>!c.isDeleted).length,edgesBefore+1);
+    let confirmSave;
+    const saveResponse = new Promise(resolve => { confirmSave = resolve; });
+    await page.route("**/diagrams/saved/save", async route => {
+      await saveResponse;
+      const saved = await coordinator.save("fixture", "saved", route.request().postDataJSON());
+      await route.fulfill({ json: saved });
+    }, { times: 1 });
+    await page.getByRole("button", { name: "Editor options" }).click();
+    await Promise.all([
+      page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/diagrams/saved/save")),
+      page.getByRole("menuitem", { name: "Save diagram" }).click(),
+    ]);
+    const toast = page.getByText("Diagram saved", { exact: true });
+    assert.equal(await toast.isVisible(), false, "Save confirmation must wait for the server");
+    confirmSave();
+    await toast.waitFor();
+
     console.log("Inspector transactions, text draft and formatting, empty frames, duplication, and atomic chooser import passed.");
     await tool("Pan (hold Space)").click();
     await drag(180,190,235,220);

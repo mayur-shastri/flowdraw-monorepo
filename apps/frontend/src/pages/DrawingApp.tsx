@@ -179,6 +179,7 @@ function DrawingApp() {
         try {
             const ok = await saveDiagram();
             setSaveStatus(ok ? "saved" : "error");
+            if (ok) toast.success("Diagram saved");
             return ok;
         } catch (error) {
             toast.error(workspaceError(error));
