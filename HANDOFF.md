@@ -1,3 +1,16 @@
+# Phase 2B.1 handoff
+
+The branch `phase-2b1/unified-mutation-engine` starts at `2f38691`.
+Committed editor content now passes through the shared domain. Ordinary
+gesture previews stay local, and editor undo/redo uses scoped receipts.
+Explicit Save, the existing snapshot format, and the WebRTC transport
+remain in use.
+
+See [Phase 2B.1](docs/PHASE-2B1.md) for coverage, performance, and the
+Phase 2C boundary. Keep Phase 2C and agent work separately scoped.
+
+---
+
 # Phase 2B handoff
 
 The dedicated branch `phase-2b/shared-diagram-domain` starts at `5b97f74`,
