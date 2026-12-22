@@ -1,3 +1,13 @@
+# Phase 2C handoff
+
+The local branch `phase-2c/authoritative-collaboration` starts from `ef36db4`.
+Socket.IO now carries authoritative diagram edits through the backend coordinator.
+Redis owns live revisions. Explicit Save persists the current accepted revision.
+See [Phase 2C](docs/PHASE-2C.md) for runtime boundaries and [cutover](docs/PHASE-2C-CUTOVER.md)
+for the separately reviewed Redis migration and rollback floor. Local Docker, migration, Chrome collaboration, restart, and rollback simulation passed. Hosted verification remains a cutover task.
+
+---
+
 # Phase 2B.1 handoff
 
 The branch `phase-2b1/unified-mutation-engine` starts at `2f38691`.

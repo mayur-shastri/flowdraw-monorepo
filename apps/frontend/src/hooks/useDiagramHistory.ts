@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { previewGesture, type DiagramDocument, type DiagramOperation, type GesturePreviewOperation } from "@flowdraw/core/diagram";
 import { CollaborationSession, type CollaborationView } from "../collaboration/session";
 
+export type EditorBasis = ReturnType<CollaborationSession["gestureBasis"]>;
 const empty: DiagramDocument = { schemaVersion: 1, title: "", elements: [], connections: [] };
 const initial: CollaborationView = { connection: "joining", peers: [], pending: 0, held: 0, dirty: false, undo: 0, redo: 0 };
 
@@ -9,7 +10,7 @@ export function useDiagramHistory(diagramId: string | null, attempt: number) {
   const [view, render] = useState(initial);
   const [preview, renderPreview] = useState<DiagramDocument>();
   const session = useRef<CollaborationSession | undefined>(undefined);
-  const gesture = useRef<{ document: DiagramDocument; basis: ReturnType<CollaborationSession["gestureBasis"]> } | undefined>(undefined);
+  const gesture = useRef<{ document: DiagramDocument; basis: EditorBasis } | undefined>(undefined);
   const doc = useRef(empty);
   useEffect(() => {
     render(initial);
@@ -46,8 +47,9 @@ export function useDiagramHistory(diagramId: string | null, attempt: number) {
         ids.has(el.id) ? { ...el, isMarkedForDeletion: true } : el) });
     }
   }, []);
-  const dispatch = useCallback((operations: readonly DiagramOperation[]) =>
-    session.current?.dispatch(operations, gesture.current?.basis), []);
+  const captureBasis = useCallback(() => gesture.current?.basis ?? session.current?.gestureBasis(), []);
+  const dispatch = useCallback((operations: readonly DiagramOperation[], basis = captureBasis()) =>
+    session.current?.dispatch(operations, basis), [captureBasis]);
   const stepHistory = useCallback((direction: "undo" | "redo") => {
     if (!gesture.current) session.current?.history(direction);
   }, []);
@@ -55,6 +57,6 @@ export function useDiagramHistory(diagramId: string | null, attempt: number) {
   const onCursor = useCallback((x: number, y: number) => session.current?.cursor(x, y), []);
   const exportRecovery = useCallback(() => session.current?.exportRecovery(), []);
   const clearRecovery = useCallback(() => session.current?.clearRecovery(), []);
-  return { view, preview, beginGesture, endGesture, showGesture, showErasure, dispatch, stepHistory,
+  return { view, preview, beginGesture, endGesture, showGesture, showErasure, dispatch, stepHistory, captureBasis,
     save, onCursor, exportRecovery, clearRecovery };
 }

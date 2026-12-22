@@ -31,8 +31,8 @@ export interface MutationRequest {
 }
 export type MutationFailure = "forbidden" | "invalid" | "generation" | "conflict" | "outcome_unknown" | "unavailable";
 export type MutationReply =
-  | { ok: true; changed: boolean; revision: Revision; undo: number; redo: number }
-  | { ok: false; code: MutationFailure; message: string };
+  | { ok: true; duplicate?: true; changed: boolean; revision: Revision; undo: number; redo: number }
+  | { ok: false; duplicate?: true; code: MutationFailure; message: string };
 
 export interface CommitEvent extends Revision {
   stream: string;

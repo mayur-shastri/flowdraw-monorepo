@@ -7,12 +7,14 @@ Production activation requires a reviewed maintenance window. The runtime direct
 1. Drain or cancel pending release and rollback jobs from pre-2C workflow versions. Record the current release manifest and verified image digests, and verify database backup/restore readiness and Prisma history. Retain both pre-cutover images as records of the old system.
 2. Ask collaborators to explicitly save and close editors. Preserve any important local work from old tabs before reloading them. Keep the workflow paused during the Redis maintenance step.
 3. Under the same release lock used by CD, back up the production Compose file in the private release history. Incorporate the Redis stanza and named `redisdata` volume from [the overlay](../deploy/compose.redis-authority.yml) into the VPS's existing `compose.yml`. Preserve its other settings, services, networks and volume declarations. The overlay documents runtime configuration and can be discarded after transferring the settings.
-4. Validate the configuration and recreate **only Redis**. Pre-2C Redis contains signaling metadata. Preserve the old anonymous volume for investigation. Use the following commands after editing the file, while still holding the release lock.
+4. Validate the configuration and recreate **only Redis**. Pre-2C Redis contains signaling metadata. Preserve the old anonymous volume for investigation. Use the following session to take the lock, edit the configuration and restart Redis before releasing the lock.
 
 ```sh
 cd /opt/flowdraw
 exec 9>release-history/flowdraw.lock
 flock -w 1800 9
+cp -p compose.yml release-history/compose.pre-phase-2c.yml
+# Incorporate the reviewed Redis stanza and volume before continuing.
 docker compose --project-name flowdraw --env-file .env -f compose.yml config --quiet
 docker compose --project-name flowdraw --env-file .env -f compose.yml up -d --no-deps --force-recreate redis
 redis_container=$(docker compose --project-name flowdraw --env-file .env -f compose.yml ps -q redis)
@@ -26,7 +28,7 @@ Expected results are `flowdraw_redisdata`, AOF enabled, `everysec`, `noeviction`
 
 ## First authoritative release and rollback
 
-The existing automatic workflow backs up the database, runs the reviewed additive Prisma migration, verifies the API, then rolls out the corresponding web image. The release script writes `release-history/flowdraw.collaboration-floor` under the release lock **before** the first authoritative API can start. Both services thereafter require the authoritative capability label verified from the immutable candidate image. The workflow rejects incompatible defaults and historical overrides. It never reverses a database migration or rolls back automatically.
+The existing automatic workflow backs up the database, runs the reviewed additive Prisma migration, verifies the API, then rolls out the corresponding web image. The release script writes `release-history/flowdraw.collaboration-floor` under the release lock **before** the first authoritative API can start. Both services thereafter require the authoritative capability label verified from the immutable candidate image. The workflow rejects incompatible defaults and historical overrides. Activation fences older API and web release positions and reserves the matching first web build. It never reverses a database migration or rolls back automatically.
 
 - If the migration fails before activation, the running API remains in place and the floor is not created. Investigate the migration and backup report before retrying.
 - If first API startup or readiness fails after the floor is written, use the rollback workflow with service `api` and the exact `initial_api` digest recorded in the floor file after resolving the dependency or configuration failure. This reinstalls the first compatible image even when the current container is stopped or missing. If that digest is defective, ship an authoritative fix-forward image. There is no prior compatible default at this point.
@@ -48,6 +50,7 @@ Build `fd-release-api` and `fd-release-web` using the production Dockerfiles. Us
 ```sh
 FLOWDRAW_DISPOSABLE_STACK=1 bash deploy/tests/collaboration-stack.sh start fd-release-api fd-release-web
 FLOWDRAW_TEST_ORIGIN=http://127.0.0.1:8182 node apps/frontend/tests/collaboration.browser.cjs
+FLOWDRAW_DISPOSABLE_STACK=1 bash deploy/tests/collaboration-stack.sh restart-check
 FLOWDRAW_DISPOSABLE_STACK=1 bash deploy/tests/collaboration-stack.sh stop
 ```
 

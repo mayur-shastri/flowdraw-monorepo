@@ -235,7 +235,11 @@ async function main() {
     ],connections:[{id:"ic",arrowElementId:"ia",startElementId:"i1",endElementId:"i2"}]};
     const edgesBefore=(await store("connections")).filter(c=>!c.isDeleted).length;
     await chooser.setFiles({name:"fixture.flowdraw.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(fixture))});
-    assert.ok((await visible()).some(e => e.text === "Imported node"), "Imported node committed");
+    const importDeadline = Date.now() + 8000;
+    while (!state.document.elements.some(e => e.text === "Imported node" && !e.isDeleted)) {
+      if (Date.now() > importDeadline) throw new Error("Imported node did not commit");
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
     assert.equal((await store("connections")).filter(c=>!c.isDeleted).length,edgesBefore+1);
     await undo.click();
     assert.equal((await visible()).some(e=>e.text==="Imported node"),false);

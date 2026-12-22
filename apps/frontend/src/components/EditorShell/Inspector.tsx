@@ -14,6 +14,8 @@ export interface GeometryPatch {
 
 interface InspectorProps {
   selectedElements: DrawElement[];
+  onDraftStart?: () => void;
+  onDraftEnd?: () => void;
   onStyleChange: (style: Partial<ElementStyle>) => void;
   onDelete: () => void;
   onRoutingChange?: (routing: "orthogonal" | "straight" | "curved") => void;
@@ -193,6 +195,8 @@ function Swatches({
 export function Inspector({
   selectedElements,
   onStyleChange,
+  onDraftStart,
+  onDraftEnd,
   onDelete,
   onRoutingChange,
   onLineStyleChange,
@@ -217,6 +221,8 @@ export function Inspector({
   return (
     <aside
       aria-label="Properties"
+      onFocusCapture={event => { if (event.target instanceof HTMLInputElement) onDraftStart?.(); }}
+      onBlur={() => onDraftEnd?.()}
       className="flex w-64 shrink-0 flex-col border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div className="flex h-12 shrink-0 items-center border-b border-neutral-200 px-3 dark:border-neutral-800">

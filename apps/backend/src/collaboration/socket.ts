@@ -72,8 +72,14 @@ export function attachCollaboration(io: Server, coordinator: MutationCoordinator
         return { ok: true, value: result, peers };
       } finally { joining = false; }
     }));
-    socket.on("collab:probe", (reply: unknown) => respond(reply, async () => ({ ok: true,
-      value: await coordinator.probe(socket.data.actor, activeDiagram()) })));
+    socket.on("collab:probe", (reply: unknown) => respond(reply, async () => {
+      const diagramId = activeDiagram();
+      try { return { ok: true, value: await coordinator.probe(socket.data.actor, diagramId) }; }
+      catch (error) {
+        if (error instanceof CollaborationError && error.code === "forbidden") revokeSockets(io, diagramId, socket.data.actor);
+        throw error;
+      }
+    }));
     socket.on("collab:mutate", (input: unknown, reply: unknown) => respond(reply, async () => {
       if ((input as { diagramId?: unknown } | null)?.diagramId !== activeDiagram()) {
         throw new CollaborationError("forbidden", "Diagram access denied.");

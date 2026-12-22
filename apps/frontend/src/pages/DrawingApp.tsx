@@ -29,7 +29,7 @@ import {
     saveLayout,
 } from "../editor/layout";
 import type { SidePanelId } from "../editor/layout";
-import { useDiagramHistory } from "../hooks/useDiagramHistory";
+import { useDiagramHistory, type EditorBasis } from "../hooks/useDiagramHistory";
 import { useAppearance } from "../utils/appearance";
 import { workspaceApi, workspaceError } from "../utils/workspaceApi";
 import { toast } from "sonner";
@@ -39,9 +39,12 @@ function DrawingApp() {
 
     const { currentDiagramId } = useDiagramContext();
     const navigate = useNavigate();
+    useEffect(() => {
+        if (!currentDiagramId) navigate("/dashboard", { replace: true });
+    }, [currentDiagramId, navigate]);
 
     const [loadAttempt, setLoadAttempt] = useState(0);
-    const { view, preview, dispatch, stepHistory, beginGesture, endGesture, showGesture, showErasure,
+    const { view, preview, dispatch, stepHistory, captureBasis, beginGesture, endGesture, showGesture, showErasure,
         save: saveDiagram, onCursor, exportRecovery, clearRecovery } = useDiagramHistory(currentDiagramId, loadAttempt);
     const elements = useMemo(() => [...view.document?.elements ?? []], [view.document?.elements]);
     const connections = useMemo(() => [...view.document?.connections ?? []], [view.document?.connections]);
@@ -62,6 +65,7 @@ function DrawingApp() {
     const [contextRefs, setContextRefs] = useState<AssistantContextRef[]>([]);
     const [slashPos, setSlashPos] = useState<{ x: number; y: number } | null>(null);
     const cursorRef = useRef({ x: 0, y: 0 });
+    const inspectorBasis = useRef<EditorBasis>(undefined);
     const savingDiagram = saveStatus === "saving";
 
     const [diagramTitle, setDiagramTitle] = useState<string | null>(null);
@@ -94,12 +98,14 @@ function DrawingApp() {
         width: number;
         height: number;
         style: ElementStyle;
+        basis: EditorBasis;
+        existing: boolean;
     } | null>(null);
 
     const applyOperations = useCallback((operations: DiagramOperation[],
-        onAccepted?: (result: Extract<ApplyResult, { ok: true }>) => void) => {
+        onAccepted?: (result: Extract<ApplyResult, { ok: true }>) => void, basis?: EditorBasis) => {
         if (!canEdit) return false;
-        const result = dispatch(operations);
+        const result = dispatch(operations, basis);
         if (!result) return false;
         if (!result.ok) {
             toast.error(result.errors[0].message);
@@ -134,28 +140,29 @@ function DrawingApp() {
         setEditingText({
             ...element,
             text: element.text || '',
+            basis: captureBasis(),
+            existing: elements.some(el => el.id === element.id && !el.isDeleted),
             style: element.style
         });
-    }, []);
+    }, [captureBasis, elements]);
 
     const handleTextSave = useCallback((text: string, style: Partial<ElementStyle>) => {
         if (!editingText) return;
-        const { id, x, y, width, height } = editingText;
+        const { id, x, y, width, height, existing, basis } = editingText;
         const appearance = {
             ...(style.fontFamily === undefined ? {} : { fontFamily: style.fontFamily }),
             ...(style.fontSize === undefined ? {} : { fontSize: style.fontSize }),
             ...(style.textAlign === undefined ? {} : { textAlign: style.textAlign }),
         };
-        const existing = elements.some(el => el.id === id && !el.isDeleted);
         const operations: DiagramOperation[] = existing
             ? [{ kind: "element.rename", id, name: text }, { kind: "element.style", ids: [id], style: appearance }]
             : [{ kind: "primitive.create", id, primitive: { type: "text", bounds: { x, y, width, height }, text },
                 style: appearance }];
-        if ((!existing && !text.trim()) || applyOperations(operations)) {
+        if ((!existing && !text.trim()) || applyOperations(operations, undefined, basis)) {
             setEditingText(null);
             setActiveTool('selection');
         }
-    }, [applyOperations, editingText, elements]);
+    }, [applyOperations, editingText]);
 
     const handleElementComplete = useCallback(() => {
         setActiveTool('selection');
@@ -280,11 +287,16 @@ function DrawingApp() {
     const updateStartArrow = useCallback((startArrow: boolean) => {
         if (selectedElementIds.length === 1) applyOperations([{ kind: "connector.presentation", id: selectedElementIds[0], presentation: { startArrow } }]);
     }, [applyOperations, selectedElementIds]);
+    const updateInspectorStyle = useCallback((style: Partial<ElementStyle>) => {
+        if (inspectorBasis.current) {
+            applyOperations([{ kind: "element.style", ids: selectedElementIds, style }], undefined, inspectorBasis.current);
+        } else updateStyle(style);
+    }, [applyOperations, selectedElementIds, updateStyle]);
     const updateText = useCallback((text: string) => {
-        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.rename", id: selectedElementIds[0], name: text }]);
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.rename", id: selectedElementIds[0], name: text }], undefined, inspectorBasis.current);
     }, [applyOperations, selectedElementIds]);
     const updateSingleGeometry = useCallback((bounds: GeometryPatch) => {
-        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.bounds", id: selectedElementIds[0], bounds }]);
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.bounds", id: selectedElementIds[0], bounds }], undefined, inspectorBasis.current);
     }, [applyOperations, selectedElementIds]);
 
     const alignSelection = useCallback((mode: AlignMode) => {
@@ -635,8 +647,10 @@ function DrawingApp() {
                         </div>
                         {canEdit && layout.inspectorOpen && selectedElements.length > 0 && (
                             <Inspector
+                                onDraftStart={() => { inspectorBasis.current = captureBasis(); }}
+                                onDraftEnd={() => { inspectorBasis.current = undefined; }}
                                 selectedElements={selectedElements}
-                                onStyleChange={updateStyle}
+                                onStyleChange={updateInspectorStyle}
                                 onDelete={deleteSelectedElements}
                                 onRoutingChange={updateRouting}
                                 onLineStyleChange={updateLineStyle}

@@ -6,7 +6,7 @@
 - Route every committed editor content change through typed operations and shared validation. Keep previews separate from committed state and capture scoped reversible history.
 - Register new technologies in the shared component catalog and keep their stable IDs. Keep artwork and rendering in the frontend.
 - Keep existing diagram JSON readable. Validate new writes at the server boundary. Test permissions and meaningful state transitions. Keep TypeScript strict.
-- Keep explicit Save as the PostgreSQL persistence boundary. Socket.IO and Redis-backed authoritative live editing are planned for Phase 2C.
+- Keep explicit Save as the PostgreSQL persistence boundary. Use the backend mutation coordinator for authoritative writes, keep browser recovery separate, and preserve the deployment compatibility floor once activated.
 - Keep credentials outside source, build contexts, logs and command output. Public frontend configuration is embedded at build time. The retired Gemini app must start without a provider key.
 - Work on the phase assigned. Production access, deployment, production data changes, remote configuration, and inference spending require the scope and approvals specified by the user.
 - Use [ROADMAP.md](ROADMAP.md) for phase dependencies and [HANDOFF.md](HANDOFF.md) for current verification and outstanding work.

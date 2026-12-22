@@ -152,7 +152,7 @@ export class CollaborationSession {
 
   private publish(update: Partial<CollaborationView>, recompute = true) {
     if (this.disposed) return;
-    const doc = recompute ? this.projected() : this.view.document;
+    const doc = update.document ?? (recompute ? this.projected() : this.view.document);
     this.view = { ...this.view, ...update, document: doc, pending: this.pending.length, held: this.held.length,
       dirty: this.pending.length > 0 || !!this.live && (this.live.saved?.generation === this.live.generation
         ? this.live.saved.revision !== this.live.revision : this.live.revision > 0) };
@@ -284,7 +284,7 @@ export class CollaborationSession {
     if (!this.pending.length) this.branchBase = this.live;
     this.pending.push({ diagramId: this.id, stream: this.stream, sequence, base: initial.base,
       command: { operations: [...operations], predecessors } });
-    this.publish({});
+    this.publish({ document: result.document }, false);
     void this.persist().then(() => this.pump());
     return result;
   }

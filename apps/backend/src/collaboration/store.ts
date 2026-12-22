@@ -26,6 +26,7 @@ export interface LiveState extends Revision {
 }
 export interface LiveStore {
   get(id: string): Promise<LiveState | null>;
+  peek?(id: string): Promise<(Revision & { saved: SavedRevision | null }) | null>;
   put(id: string, expected: string | null, next: LiveState): Promise<boolean>;
   remove(id: string): Promise<void>;
 }
@@ -34,7 +35,7 @@ export interface LiveStore {
 const putScript = `
 local old = redis.call('HGET', KEYS[1], 'stamp')
 if (old or '') ~= ARGV[1] then return 0 end
-redis.call('HSET', KEYS[1], 'stamp', ARGV[2], 'state', ARGV[3])
+redis.call('HSET', KEYS[1], 'stamp', ARGV[2], 'state', ARGV[3], 'head', ARGV[4])
 return 1`;
 
 export function redisStore(redis: RedisClientType): LiveStore {
@@ -44,9 +45,14 @@ export function redisStore(redis: RedisClientType): LiveStore {
       const value = await redis.hGet(key(id), "state");
       return value === null ? null : JSON.parse(value) as LiveState;
     },
+    async peek(id) {
+      const value = await redis.hGet(key(id), "head");
+      return value === null ? null : JSON.parse(value) as Revision & { saved: SavedRevision | null };
+    },
     async put(id, expected, next) {
       return await redis.eval(putScript, { keys: [key(id)], arguments: [
         expected ?? "", next.stamp, JSON.stringify(next),
+        JSON.stringify({ generation: next.generation, revision: next.revision, token: next.token, saved: next.saved }),
       ] }) === 1;
     },
     async remove(id) { await redis.del(key(id)); },

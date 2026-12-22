@@ -11,19 +11,11 @@
   pinned waypoints, curved/straight modes, dash, bidirectional heads, and
   labels. Endpoint drag detaches on grab and reattaches on commit; Escape
   restores the backup.
-- **State**: `elements` + `connections` arrays in `DrawingApp`, undo as
-  full-snapshot stacks through `setElementsWithUndo`/`setConnectionsWithUndo`
-  (also mirrored to localStorage and the backend `Json` column). Every drag
-  tick pushes an entry — undo works but is noisy; **history coalescing is the
-  recommended next fix**.
+- **State**: committed editing uses shared operations and scoped authoritative history.
+  Gesture previews remain local until completion. Explicit Save stores the accepted state.
 - **Collab**: Socket.IO revisions and sparse patches, optimistic editing, and IndexedDB recovery. See [Phase 2C](../../../docs/PHASE-2C.md).
-- **AI**: prompt-to-diagram modal (`AIFlowModal`) + preview; untouched by
-  this work. New element types flow through the same arrays, so AI output
-  stays compatible as long as it emits known types.
-- **Strict `tsc -p tsconfig.app.json` was already red** before this work
-  (dozens of errors in legacy files); the enforced gates are
-  `npm test` (vitest) and `npm run build` (vite, no typecheck). New code in
-  this task is strict-clean.
+- **Assistant**: the existing assistant panel remains available for future agent work. The legacy Gemini generator is retired.
+- **Checks**: the root workspace runs strict frontend type checking, Vitest and Vite builds with Node 22 and pnpm.
 
 ## What changed (this task)
 

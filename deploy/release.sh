@@ -78,11 +78,17 @@ for app in web api; do
 done
 
 authority="$history/$project.collaboration-floor"
+web_reservation="$history/$project.web.activation-reserved"
 watermark="$history/$project.$service.order"
 last_order=0
 if [[ -f "$watermark" ]]; then read -r last_order < "$watermark"; fi
 [[ "$last_order" =~ ^(0|[1-9][0-9]{0,9})$ ]] || fail 'Invalid release ordering state'
-if [[ "$action" == deploy ]] && (( order <= last_order )); then
+reserved_web=false
+if [[ "$action" == deploy && "$service" == web && -f "$authority" && -f "$web_reservation" ]] &&
+    [[ "$order" == "$last_order" && "$order" == "$(cat "$web_reservation")" ]]; then
+    reserved_web=true
+fi
+if [[ "$action" == deploy && "$reserved_web" == false ]] && (( order <= last_order )); then
     printf 'Skipping stale or already attempted %s deployment at main position %s (recorded %s)\n' "$service" "$order" "$last_order"
     if (( order != last_order )) || [[ "${state[${service^^}_COMMIT]:-}" != "$commit" ||
         "${state[${service^^}_IMAGE]:-}" != "$candidate" ]]; then
@@ -151,6 +157,7 @@ next=$(mktemp "$history/.order.XXXXXX")
 trap 'rm -f -- "$next"' EXIT
 printf '%s\n' "$order" > "$next"
 mv -- "$next" "$watermark"
+if [[ "$reserved_web" == true ]]; then rm -f -- "$web_reservation"; fi
 
 report_failure() {
     local containers container
@@ -242,6 +249,19 @@ fi
 # Persist the compatibility floor before the first API that can accept live writes starts.
 # This is deliberately fail closed if first startup fails.
 if [[ "$service" == api && "$compatibility" == 1 && ! -f "$authority" ]]; then
+    # Also fence jobs running older web release scripts during the API-first window.
+    web_order_file="$history/$project.web.order"
+    prior_web=0
+    if [[ -f "$web_order_file" ]]; then read -r prior_web < "$web_order_file"; fi
+    [[ "$prior_web" =~ ^(0|[1-9][0-9]{0,9})$ ]] || fail 'Invalid web release ordering state'
+    if (( order > prior_web )); then
+        next=$(mktemp "$history/.web-order.XXXXXX")
+        printf '%s\n' "$order" > "$next"
+        mv -- "$next" "$web_reservation"
+        next=$(mktemp "$history/.web-order.XXXXXX")
+        printf '%s\n' "$order" > "$next"
+        mv -- "$next" "$web_order_file"
+    fi
     next=$(mktemp "$history/.authority.XXXXXX")
     printf 'protocol=1\ninitial_api=%s\nactivation_order=%s\ninitial_schema=%s\n' "$candidate" "$order" "$SCHEMA_REVISION" > "$next"
     mv -- "$next" "$authority"

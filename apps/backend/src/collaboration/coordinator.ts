@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  applyBatch, applyDiagramChange, captureDiagramChange, commitPatch, connectionKey, elementKey, hierarchyKey, staleDependencies,
+  applyBatch, applyDiagramChange, captureDiagramChange, commitPatch, connectionKey, elementKey, hierarchyKey, isJson, staleDependencies,
   type CommitEvent, type DiagramDocument, type DiagramRole, type JoinResult, type LiveSnapshot,
   type MutationFailure, type MutationReply, type MutationRequest, type Revision, type SavedRevision,
 } from "@flowdraw/core";
@@ -85,9 +85,15 @@ export class MutationCoordinator {
   private async state(id: string, durable: Awaited<ReturnType<MutationCoordinator["access"]>>) {
     const current = await this.store.get(id);
     const saved = durable.saved;
-    if (current && (!saved || saved.generation === current.generation && saved.revision <= current.revision &&
-        (saved.revision !== current.revision || saved.token === current.token) ||
-        current.saved?.token === saved.token)) return current;
+    if (current) {
+      if (!saved) return current;
+      if (current.generation === saved.generation && current.revision >= saved.revision) {
+        const known = current.checkpoints.find(([number]) => number === saved.revision);
+        if (!known || known[1] === saved.token) return { ...current, saved };
+      }
+      // A new generation may have been initialized from a save in a prior generation.
+      if (current.generation !== saved.generation && current.saved?.token === saved.token) return current;
+    }
     const token = randomUUID();
     const state: LiveState = { generation: randomUUID(), revision: 0, token, stamp: "", document: await durable.load(),
       saved, checkpoints: [[0, token]], modified: {}, retired: {}, streams: {} };
@@ -126,13 +132,18 @@ export class MutationCoordinator {
   probe(actor: string, id: string) {
     return this.queue.run(id, async () => {
       const durable = await this.access(actor, id);
-      const state = await this.state(id, durable);
-      return { ...revision(state), saved: durable.saved, role: durable.role, title: durable.title };
+      const head = await this.store.peek?.(id);
+      const saved = durable.saved;
+      const consistent = head && (!saved || (saved.generation === head.generation
+        ? saved.revision < head.revision || saved.revision === head.revision && saved.token === head.token
+        : head.saved?.token === saved.token));
+      const state = consistent ? head : await this.state(id, durable);
+      return { ...revision(state), saved, role: durable.role, title: durable.title };
     });
   }
 
   async mutate(actor: string, input: unknown): Promise<MutationReply> {
-    if (!validateMutation(input) || size(input) > 512 * 1024) return failure("invalid", "Invalid or oversized mutation.");
+    if (!isJson(input) || !validateMutation(input) || size(input) > 512 * 1024) return failure("invalid", "Invalid or oversized mutation.");
     try {
       return await this.queue.run(input.diagramId, async () => this.execute(actor, input));
     } catch (error) {
@@ -154,7 +165,7 @@ export class MutationCoordinator {
     const input = createHash("sha256").update(JSON.stringify(request)).digest("hex");
     if (request.sequence <= stream.sequence) {
       const prior = stream.replies.find(r => r.sequence === request.sequence);
-      return prior?.input === input ? prior.reply : failure("outcome_unknown", "The original edit outcome cannot be verified.");
+      return prior?.input === input ? { ...prior.reply, duplicate: true } : failure("outcome_unknown", "The original edit outcome cannot be verified.");
     }
     if (request.sequence !== stream.sequence + 1) return failure("invalid", "Mutation sequence is out of order.");
 
@@ -186,15 +197,21 @@ export class MutationCoordinator {
     const dependencies = stale && "operations" in command && result.ok
       ? staleDependencies(state.document, command.operations) : null;
     if (stale && "operations" in command) {
-      if (!dependencies || !result.ok) return finish(conflict());
       const permitted = new Set(stream.replies.filter(r => command.predecessors?.includes(r.sequence) &&
         r.reply.ok && r.reply.changed && r.reply.revision.generation === base.generation)
         .flatMap(r => r.reply.ok ? [r.reply.revision.revision] : []));
-      for (const id of result.changes.elementIds) dependencies.add(elementKey(id));
-      for (const id of result.changes.connectionIds) dependencies.add(connectionKey(id));
-      for (const key of dependencies) {
-        const last = state.modified[key] ?? 0;
-        if (last > base.revision && !permitted.has(last)) return finish(conflict());
+      // Projected exact-base edits can proceed only if the server verifies that
+      // every intervening revision is one of their own accepted predecessors.
+      const entirelyLocal = state.checkpoints.filter(([rev]) => rev > base.revision)
+        .every(([rev]) => permitted.has(rev));
+      if (!entirelyLocal) {
+        if (!dependencies || !result.ok) return finish(conflict());
+        for (const id of result.changes.elementIds) dependencies.add(elementKey(id));
+        for (const id of result.changes.connectionIds) dependencies.add(connectionKey(id));
+        for (const key of dependencies) {
+          const last = state.modified[key] ?? 0;
+          if (last > base.revision && !permitted.has(last)) return finish(conflict());
+        }
       }
     }
     if (!result.ok) return finish(failure("invalid", result.errors[0].message));
@@ -248,7 +265,10 @@ export class MutationCoordinator {
       } else {
         stream.redo = [];
         stream.undo.push({ receipt: change, keys: [...keys], checkedAt: state.revision, priorVersions });
-        while (stream.undo.length > MAX_HISTORY || size(stream.undo) > MAX_HISTORY_BYTES) stream.undo.shift();
+      }
+      while (stream.undo.length + stream.redo.length > MAX_HISTORY ||
+          size(stream.undo) + size(stream.redo) > MAX_HISTORY_BYTES) {
+        (stream.undo.length ? stream.undo : stream.redo).shift();
       }
     }
     const reply = await finish({ ok: true, changed, revision: revision(state), undo: stream.undo.length, redo: stream.redo.length });

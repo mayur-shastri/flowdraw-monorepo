@@ -43,6 +43,36 @@ case "${1:-}" in
     done
     exit 1
     ;;
+  restart-check)
+    # Run after the browser suite has saved, then made one more unsaved edit.
+    live_revision() {
+      docker exec fd-collab-api node -e '
+        const redis = require("redis").createClient({ url: "redis://127.0.0.1:56379" });
+        (async () => {
+          await redis.connect();
+          const head = JSON.parse(await redis.hGet("flowdraw:live:v1:legacy", "head") ??
+            await redis.hGet("flowdraw:live:v1:legacy", "state"));
+          process.stdout.write(String(head.revision));
+          await redis.quit();
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+      '
+    }
+    saved_revision() {
+      docker exec -e PGPASSWORD=local-fixture-password fd-collab-db psql -XqAt -h 127.0.0.1 -p 55433 \
+        -U postgres -d flowdraw -c 'SELECT "savedRevision" FROM "Diagram" WHERE id = '\''legacy'\'''
+    }
+    live=$(live_revision)
+    saved=$(saved_revision)
+    [[ "$live" -gt "$saved" ]]
+    sleep 2
+    docker restart fd-collab-redis fd-collab-api >/dev/null
+    for _ in {1..30}; do
+      curl -fsS http://127.0.0.1:8182/health/ready && break
+      sleep 1
+    done
+    [[ $(live_revision) == "$live" && $(saved_revision) == "$saved" ]]
+    printf '\nRedis and API restart preserved the unsaved authoritative revision.\n'
+    ;;
   stop)
     docker rm -f fd-collab-web fd-collab-api fd-collab-identity fd-collab-redis fd-collab-db >/dev/null
     docker volume rm fd-collab-redisdata >/dev/null

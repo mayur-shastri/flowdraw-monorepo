@@ -54,7 +54,7 @@ test("shared revision orders independent edits, deduplicates retries and rejects
     mutation("jane", jane, 1, [shape("redis")]),
   ]);
   assert.equal(a.ok && b.ok, true);
-  assert.deepEqual(await mutation("john", john, 1, [shape("postgres")]), a);
+  assert.deepEqual(await mutation("john", john, 1, [shape("postgres")]), { ...a, duplicate: true });
   assert.equal((await mutation("john", john, 1, [shape("forged")])).code, "outcome_unknown");
   assert.equal((await mutation("viewer", viewer, 1, [shape("blocked")])).code, "forbidden");
   await assert.rejects(join("unrelated"), /access denied/);
@@ -143,4 +143,58 @@ test("expired outcomes fail closed and accepted predecessor dependencies preserv
   assert.equal(stream.replies.length, 32);
   assert.equal(rows.get("diagram").revision, 2);
   assert.equal((await mutation("john", john, 1, [shape("postgres")])).code, "outcome_unknown");
+});
+
+test("stale frame, ordering and connector edits fail without changing the latest topology", async () => {
+  const { join, mutation, coordinator } = fixture();
+  const john = await join("john");
+  const jane = await join("jane");
+  const created = await mutation("john", john, 1, [shape("a"), shape("b"),
+    { kind: "frame.group", id: "region", name: "Region", memberIds: ["a", "b"] },
+    { kind: "connection.create", id: "edge", arrowId: "arrow", start: { elementId: "a" }, end: { elementId: "b" } },
+  ]);
+  assert.ok(created.ok);
+  const moveChild = await mutation("jane", jane, 1, [move("a")], created.revision);
+  assert.ok(moveChild.ok);
+  assert.equal((await mutation("john", john, 2, [move("region")], created.revision)).code, "conflict");
+  assert.equal((await mutation("john", john, 3,
+    [{ kind: "elements.order", ids: ["b"], direction: "forward" }], created.revision)).code, "conflict");
+  const deleted = await mutation("jane", jane, 2, [{ kind: "element.delete", id: "a", relationships: "cascade" }], moveChild.revision);
+  assert.ok(deleted.ok);
+  assert.equal((await mutation("john", john, 4,
+    [{ kind: "connection.reconnect", id: "edge", end: "end", target: { elementId: "b" } }], moveChild.revision)).code, "conflict");
+  assert.equal((await coordinator.probe("jane", "diagram")).revision, deleted.revision.revision);
+});
+
+test("a restored Redis revision cannot authenticate a newer browser witness", async () => {
+  const { coordinator, join, mutation, rows } = fixture();
+  const john = await join("john");
+  const before = structuredClone(rows.get("diagram"));
+  const accepted = await mutation("john", john, 1, [shape("vanished")]);
+  assert.ok(accepted.ok);
+  rows.set("diagram", before);
+  const resumed = await coordinator.join("john", "diagram", john.stream, () => {}, accepted.revision);
+  assert.equal(resumed.continuity, false);
+  assert.equal((await mutation("john", john, 1, [move("vanished")], accepted.revision)).code, "outcome_unknown");
+});
+
+test("competing Save requests persist in capture order while edits continue", async () => {
+  const { coordinator, join, mutation, setWrite, writes } = fixture();
+  const john = await join("john");
+  const one = await mutation("john", john, 1, [shape("postgres")]);
+  let startWrite, unblock;
+  const entered = new Promise(resolve => { startWrite = resolve; });
+  setWrite(() => new Promise(resolve => { unblock = resolve; startWrite(); }));
+  const first = coordinator.save("john", "diagram", one.revision);
+  await entered;
+  const two = await mutation("john", john, 2, [move("postgres")], one.revision);
+  const second = coordinator.save("jane", "diagram", two.revision);
+  setWrite(async () => {});
+  unblock();
+  assert.deepEqual((await Promise.all([first, second])).map(save => [save.revision, save.savedBy]), [[1, "john"], [2, "jane"]]);
+  assert.deepEqual(writes.map(save => save.revision), [1, 2]);
+  setWrite(async () => { throw Error("PostgreSQL unavailable"); });
+  const three = await mutation("john", john, 3, [move("postgres")], two.revision);
+  await assert.rejects(coordinator.save("john", "diagram", three.revision), /PostgreSQL unavailable/);
+  assert.equal((await coordinator.probe("john", "diagram")).saved.revision, 2);
 });
