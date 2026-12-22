@@ -1,4 +1,4 @@
-import type { DiagramOperation } from "@flowdraw/core/diagram";
+import type { ApplyResult, DiagramOperation, GesturePreviewOperation } from "@flowdraw/core/diagram";
 import type { Point, ElementType as DomainType, DrawElement as DomainElement } from "@flowdraw/core/diagram";
 import type { ElementBase, TextElement, Connection } from "@flowdraw/core/diagram";
 export type { Point, ElementStyle, ElementBase, FreedrawElement, RectangleElement, EllipseElement, ArrowElement, LineElement, DiamondElement, RhombusElement, TextElement, IconElement, FrameElement, OpaqueElement, Connection } from "@flowdraw/core/diagram";
@@ -16,11 +16,11 @@ export type ResizeHandle = 'top-left' | 'top' | 'top-right' | 'left' | 'right' |
 
 export interface CanvasProps {
   elements: DrawElement[];
-  setElements: (updater: (prev: DrawElement[]) => DrawElement[]) => void;
-  applyOperations: (operations: DiagramOperation[]) => boolean;
+  applyOperations: (operations: DiagramOperation[], onAccepted?: (result: Extract<ApplyResult, { ok: true }>) => void) => boolean;
   beginGesture: () => void;
   endGesture: () => void;
-  cancelGesture: () => void;
+  showGesture: (operation: GesturePreviewOperation) => void;
+  showErasure: (ids: ReadonlySet<string>) => void;
   tool: ElementType;
   setActiveTool: (tool: ElementType) => void;
   selectedElementIds: string[];
@@ -38,7 +38,6 @@ export interface CanvasProps {
   arrowEndPoint: ArrowPoint | null;
   setArrowEndPoint: (point: ArrowPoint | null) => void;
   connections: Connection[];
-  setConnections: (updater: (prev: Connection[]) => Connection[]) => void;
   selectionBox: {
     startX: number;
     startY: number;

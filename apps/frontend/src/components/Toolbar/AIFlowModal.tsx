@@ -162,7 +162,6 @@ import { Connection, DrawElement } from "../../types";
 import { Wand2 } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
-import { useCanvasContext } from "../../contexts/CanvasContext/CanvasContext";
 
 type AIFlowModalProps = {
   open: boolean;
@@ -186,10 +185,6 @@ export default function AIFlowModal({
   const [elements, setElements] = useState<DrawElement[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(false);
-
-  const canvasContextProvider = useCanvasContext();
-  const setCanvasElements = canvasContextProvider.setElements;
-  const setCanvasConnections = canvasContextProvider.setConnections;
 
   const handleGenerate = async () => {
     const p = prompt.trim();
@@ -226,18 +221,6 @@ export default function AIFlowModal({
     if (loading) return;
     if (!elements.length && !connections.length) return;
     onInsert?.({ elements, connections });
-    setCanvasElements((prev)=>{
-      return [
-        ...prev,
-        ...elements
-      ]
-    });
-    setCanvasConnections((prev)=>{
-      return [
-        ...prev,
-        ...connections
-      ]
-    });
     setElements([]);
     setConnections([]);
     setPrompt(defaultPrompt);

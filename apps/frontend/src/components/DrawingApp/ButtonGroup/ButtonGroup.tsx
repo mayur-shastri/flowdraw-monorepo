@@ -1,4 +1,4 @@
-import { decodeDiagram, encodeElement } from "@flowdraw/core/diagram";
+import { encodeElement, isJson } from "@flowdraw/core/diagram";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Download, FileJson, FileUp, ImageDown, MoreVertical, Save as SaveIcon, UserPlus, X } from "lucide-react";
 import { useDiagramContext } from "../../../contexts/DiagramContext/DiagramContext";
@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import axios from "axios";
 import GradientButton from "../../Buttons/GradientButton";
 import { exportDiagramSvg } from "../../../utils/exportSvg";
-import { remapImportIds } from "../../../utils/diagramOps";
 import { generateId } from "../../../utils/helpers";
 import { useDiagramSave } from "../../../hooks/useDiagramSave";
 
@@ -55,7 +54,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
   const { save, saving } = useDiagramSave();
 
   const { currentDiagramId } = useDiagramContext();
-  const { elements, connections, setElements, setConnections, setSelectedElementIds } =
+  const { elements, connections, applyOperations, setSelectedElementIds } =
     useCanvasContext();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -113,20 +112,13 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed) && !Array.isArray(parsed?.elements)) throw new Error("Invalid diagram file");
-        const { document, diagnostics } = decodeDiagram(parsed);
-        if (diagnostics.length || document.elements.some(element => element.type === "opaque")) {
-          toast.error("This file contains unsupported records. Open it in a compatible FlowDraw version to preserve them.");
-          return;
-        }
-        const result = remapImportIds([...document.elements], [...document.connections], generateId);
-        setElements((prev) => [...prev, ...result.elements]);
-        setConnections((prev) => [...prev, ...result.connections]);
-        setSelectedElementIds(result.elements.map((el) => el.id));
-        toast.success(
-          `Imported ${result.imported} elements` +
-            (result.skipped > 0 ? `, skipped ${result.skipped} unknown` : "")
-        );
+        if (!isJson(parsed)) throw new Error("Invalid diagram file");
+        const known = new Set(elements.map(el => el.id));
+        applyOperations([{ kind: "document.import", source: parsed, idPrefix: generateId() }], result => {
+          const added = result.changes.elementIds.filter(id => !known.has(id));
+          setSelectedElementIds(added);
+          toast.success(`Imported ${added.length} elements`);
+        });
       } catch {
         toast.error("Could not import that file");
       }
@@ -229,6 +221,18 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
         <span className="sr-only">Open actions menu</span>
       </button>
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) importJsonFile(file);
+        }}
+      />
+
       {/* Dropdown panel */}
       {menuOpen && (
         <div
@@ -318,17 +322,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             Import JSON…
           </button>
 
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) importJsonFile(file);
-            }}
-          />
+
         </div>
       )}
 

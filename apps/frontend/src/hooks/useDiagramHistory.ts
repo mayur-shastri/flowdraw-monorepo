@@ -1,42 +1,31 @@
 import { useCallback, useRef, useState } from "react";
 import type { SetStateAction } from "react";
-import type { Connection, DrawElement } from "../types";
+import {
+  applyBatch, applyDiagramChange, captureDiagramChange, previewGesture, sameEntity,
+  type Connection, type DiagramDocument, type DiagramOperation, type DrawElement,
+  type GesturePreviewOperation, type ReversibleDiagramChange,
+} from "@flowdraw/core/diagram";
 import { setItemLocalStorage } from "../utils/localStorage";
 
 type Snapshot = { elements: DrawElement[]; connections: Connection[] };
-type History = { undo: Snapshot[]; redo: Snapshot[] };
+type History = { undo: ReversibleDiagramChange[]; redo: ReversibleDiagramChange[] };
 type Entity = DrawElement | Connection;
+const asDocument = (snapshot: Snapshot): DiagramDocument => ({ schemaVersion: 1, title: "", ...snapshot });
 
-function content({ version: _version, versionNonce: _nonce, ...entity }: Entity) {
-  return JSON.stringify(entity);
-}
-
-function sameEntities(before: Entity[], after: Entity[]) {
-  return before.length === after.length &&
-    before.every((entity, index) => entity === after[index] || content(entity) === content(after[index]));
-}
-
-function revise<T extends Entity>(before: T[], after: T[]): T[] {
-  const byId = new Map(before.map(entity => [entity.id, entity]));
+/** Stamp accepted local writes for the existing WebRTC merge adapter. */
+function revise<T extends Entity>(before: T[], after: readonly T[]): T[] {
+  if (after === before) return before;
+  const prior = new Map(before.map(entity => [entity.id, entity]));
   const next = after.map(entity => {
-    const previous = byId.get(entity.id);
-    byId.delete(entity.id);
-    if (previous === entity || (previous && content(previous) === content(entity))) return previous;
-    return {
-      ...entity,
-      version: Math.max(Date.now(), (previous?.version ?? 0) + 1),
-      versionNonce: Math.random(),
-      isDeleted: entity.isDeleted ?? false,
-    };
+    const previous = prior.get(entity.id);
+    prior.delete(entity.id);
+    if (previous && sameEntity(previous, entity)) return previous;
+    return { ...entity, version: Math.max(Date.now(), (previous?.version ?? 0) + 1),
+      versionNonce: Math.random() };
   });
-  for (const entity of byId.values()) {
-    if (entity.isDeleted) next.push(entity);
-    else next.push({
-      ...entity,
-      version: Math.max(Date.now(), entity.version + 1),
-      versionNonce: Math.random(),
-      isDeleted: true,
-    });
+  for (const missing of prior.values()) {
+    next.push(missing.isDeleted ? missing : { ...missing, isDeleted: true,
+      version: Math.max(Date.now(), missing.version + 1), versionNonce: Math.random() });
   }
   return next.length === before.length && next.every((entity, index) => entity === before[index]) ? before : next;
 }
@@ -47,10 +36,11 @@ function apply<T>(action: SetStateAction<T>, previous: T): T {
 
 export function useDiagramHistory(diagramId: string | null) {
   const [snapshot, render] = useState<Snapshot>({ elements: [], connections: [] });
+  const [preview, renderPreview] = useState<DiagramDocument>();
   const current = useRef(snapshot);
   const [history, renderHistory] = useState<History>({ undo: [], redo: [] });
   const stacks = useRef(history);
-  const gestureStart = useRef<Snapshot | null>(null);
+  const gestureActive = useRef(false);
 
   const publish = useCallback((next: Snapshot) => {
     current.current = next;
@@ -62,86 +52,75 @@ export function useDiagramHistory(diagramId: string | null) {
     renderHistory(next);
   }, []);
 
-  const record = useCallback((before: Snapshot) => {
-    updateHistory({ undo: [...stacks.current.undo.slice(-49), before], redo: [] });
-  }, [updateHistory]);
-
-  const writeEdit = useCallback((next: Snapshot) => {
+  const accept = useCallback((result: DiagramDocument) => {
     const before = current.current;
+    const next = {
+      elements: revise(before.elements, result.elements),
+      connections: revise(before.connections, result.connections),
+    };
+    if (next.elements === before.elements && next.connections === before.connections) return;
     publish(next);
     if (!diagramId) return;
     if (next.elements !== before.elements) setItemLocalStorage(`${diagramId}_elements`, next.elements);
     if (next.connections !== before.connections) setItemLocalStorage(`${diagramId}_connections`, next.connections);
   }, [diagramId, publish]);
 
-  // Loading and peer updates replace data without adding local undo steps.
-  const setElements = useCallback((action: SetStateAction<DrawElement[]>) => {
+  // Reserved for initial hydration, recovery and received WebRTC snapshots.
+  const receiveElements = useCallback((action: SetStateAction<DrawElement[]>) => {
     publish({ ...current.current, elements: apply(action, current.current.elements) });
   }, [publish]);
-  const setConnections = useCallback((action: SetStateAction<Connection[]>) => {
+  const receiveConnections = useCallback((action: SetStateAction<Connection[]>) => {
     publish({ ...current.current, connections: apply(action, current.current.connections) });
   }, [publish]);
 
-  const setElementsWithUndo = useCallback((update: (previous: DrawElement[]) => DrawElement[]) => {
+  const dispatch = useCallback((operations: readonly DiagramOperation[]) => {
     if (!diagramId) return;
-    const before = current.current;
-    const elements = revise(before.elements, update(before.elements));
-    if (elements === before.elements) return;
-    if (!gestureStart.current) record(before);
-    writeEdit({ ...current.current, elements });
-  }, [diagramId, record, writeEdit]);
+    const base = asDocument(current.current);
+    const result = applyBatch(base, operations);
+    if (!result.ok) return result;
+    const receipt = captureDiagramChange(base, result.document, result.legacyIssues);
+    if (receipt.elements.length || receipt.connections.length) {
+      accept(result.document);
+      updateHistory({ undo: [...stacks.current.undo.slice(-49), receipt], redo: [] });
+    }
+    return result;
+  }, [accept, diagramId, updateHistory]);
 
-  const setConnectionsWithUndo = useCallback((update: (previous: Connection[]) => Connection[]) => {
-    if (!diagramId) return;
-    const before = current.current;
-    const connections = revise(before.connections, update(before.connections));
-    if (connections === before.connections) return;
-    if (!gestureStart.current) record(before);
-    writeEdit({ ...current.current, connections });
-  }, [diagramId, record, writeEdit]);
-
-  const beginGesture = useCallback(() => {
-    gestureStart.current ??= current.current;
-  }, []);
+  const beginGesture = useCallback(() => { gestureActive.current = true; }, []);
   const endGesture = useCallback(() => {
-    const before = gestureStart.current;
-    gestureStart.current = null;
-    if (before && (!sameEntities(before.elements, current.current.elements) ||
-      !sameEntities(before.connections, current.current.connections))) record(before);
-  }, [record]);
-  const cancelGesture = useCallback(() => {
-    const before = gestureStart.current;
-    gestureStart.current = null;
-    if (before && before !== current.current) writeEdit({
-      elements: revise(current.current.elements, before.elements),
-      connections: revise(current.current.connections, before.connections),
-    });
-  }, [writeEdit]);
+    gestureActive.current = false;
+    renderPreview(undefined);
+  }, []);
+  const showGesture = useCallback((operation: GesturePreviewOperation) => {
+    if (gestureActive.current) renderPreview(previewGesture(asDocument(current.current), operation));
+  }, []);
+  const showErasure = useCallback((ids: ReadonlySet<string>) => {
+    if (!gestureActive.current) return;
+    const doc = asDocument(current.current);
+    renderPreview({ ...doc, elements: doc.elements.map(el => ids.has(el.id) ? { ...el, isMarkedForDeletion: true } : el) });
+  }, []);
 
-  const handleUndo = useCallback(() => {
+  const stepHistory = useCallback((direction: "undo" | "redo") => {
+    if (gestureActive.current) return;
     const { undo, redo } = stacks.current;
-    const previous = undo[undo.length - 1];
-    if (!previous || gestureStart.current) return;
-    updateHistory({ undo: undo.slice(0, -1), redo: [...redo, current.current] });
-    writeEdit(previous);
-  }, [updateHistory, writeEdit]);
-
-  const handleRedo = useCallback(() => {
-    const { undo, redo } = stacks.current;
-    const next = redo[redo.length - 1];
-    if (!next || gestureStart.current) return;
-    updateHistory({ undo: [...undo, current.current], redo: redo.slice(0, -1) });
-    writeEdit(next);
-  }, [updateHistory, writeEdit]);
+    const source = direction === "undo" ? undo : redo;
+    const entry = source[source.length - 1];
+    if (!entry) return;
+    const result = applyDiagramChange(asDocument(current.current), entry, direction);
+    if (!result.ok) return result;
+    accept(result.document);
+    updateHistory(direction === "undo"
+      ? { undo: undo.slice(0, -1), redo: [...redo, entry] }
+      : { undo: [...undo, entry], redo: redo.slice(0, -1) });
+    return result;
+  }, [accept, updateHistory]);
 
   const resetHistory = useCallback(() => {
-    gestureStart.current = null;
+    endGesture();
     updateHistory({ undo: [], redo: [] });
-  }, [updateHistory]);
+  }, [endGesture, updateHistory]);
 
-  return {
-    ...snapshot, undoStack: history.undo, redoStack: history.redo, resetHistory,
-    setElements, setConnections, setElementsWithUndo, setConnectionsWithUndo,
-    beginGesture, endGesture, cancelGesture, handleUndo, handleRedo,
-  };
+  return { ...snapshot, preview, dispatch, stepHistory, resetHistory,
+    undoStack: history.undo, redoStack: history.redo, beginGesture, endGesture,
+    showGesture, showErasure, receiveElements, receiveConnections };
 }

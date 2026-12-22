@@ -1,4 +1,4 @@
-import { applyBatch, validateDocument, type DiagramOperation, type AlignMode, type DistributeMode } from "@flowdraw/core/diagram";
+import { validateDocument, type ApplyResult, type DiagramOperation, type AlignMode, type DistributeMode } from "@flowdraw/core/diagram";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ElementType, ArrowPoint, DrawElement, Connection, Point, ElementStyle } from "../types";
 import { useElementOperations } from "../hooks/useElementOperations";
@@ -42,7 +42,6 @@ import axios from "axios";
 import Loading from "./Loading";
 import { mergeElements } from "../webrtc/mergeElements";
 import { mergeConnections } from "../webrtc/mergeConnections";
-import { moveWithFrames } from "../utils/diagramOps";
 
 // TODO:
 // 1. Add support for UML Diagrams
@@ -77,9 +76,9 @@ function DrawingApp() {
     };
 
     const {
-        elements, connections, setElements, setConnections,
-        undoStack, redoStack, handleUndo, handleRedo, resetHistory,
-        setElementsWithUndo, setConnectionsWithUndo, beginGesture, endGesture, cancelGesture,
+        elements, connections, receiveElements, receiveConnections, preview,
+        undoStack, redoStack, stepHistory, resetHistory,
+        dispatch, beginGesture, endGesture, showGesture, showErasure,
     } = useDiagramHistory(currentDiagramId);
     const [libraryOpen, setLibraryOpen] = useState(false);
 
@@ -129,21 +128,28 @@ function DrawingApp() {
         style: ElementStyle;
     } | null>(null);
 
-    const applyOperations = useCallback((operations: DiagramOperation[]) => {
-        const result = applyBatch({ schemaVersion: 1, title: diagramTitle ?? "", elements, connections }, operations);
+    const applyOperations = useCallback((operations: DiagramOperation[],
+        onAccepted?: (result: Extract<ApplyResult, { ok: true }>) => void) => {
+        if (!canEdit) return false;
+        const result = dispatch(operations);
+        if (!result) return false;
         if (!result.ok) {
             toast.error(result.errors[0].message);
             return false;
         }
-        beginGesture();
-        try {
-            if (result.changes.elementIds.length) setElementsWithUndo(() => [...result.document.elements]);
-            if (result.changes.connectionIds.length) setConnectionsWithUndo(() => [...result.document.connections]);
-        } finally {
-            endGesture();
-        }
+        onAccepted?.(result);
         return true;
-    }, [beginGesture, connections, diagramTitle, elements, endGesture, setConnectionsWithUndo, setElementsWithUndo]);
+    }, [canEdit, dispatch]);
+    const handleUndo = useCallback(() => {
+        if (!canEdit) return;
+        const result = stepHistory("undo");
+        if (result && !result.ok) toast.error(result.errors[0].message);
+    }, [canEdit, stepHistory]);
+    const handleRedo = useCallback(() => {
+        if (!canEdit) return;
+        const result = stepHistory("redo");
+        if (result && !result.ok) toast.error(result.errors[0].message);
+    }, [canEdit, stepHistory]);
 
     const {
         selectedElements,
@@ -153,11 +159,9 @@ function DrawingApp() {
     } = useElementOperations({
         elements,
         applyOperations,
-        setElementsWithUndo,
         selectedElementIds,
         setSelectedElementIds,
-        connections,
-        setConnectionsWithUndo
+        connections
     });
 
     const handleTextEdit = useCallback((element: DrawElement) => {
@@ -170,14 +174,22 @@ function DrawingApp() {
 
     const handleTextSave = useCallback((text: string, style: Partial<ElementStyle>) => {
         if (!editingText) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === editingText.id
-                ? { ...el, text, style: { ...el.style, ...style } }
-                : el
-        ));
-        setEditingText(null);
-        setActiveTool('selection');
-    }, [editingText, setElementsWithUndo]);
+        const { id, x, y, width, height } = editingText;
+        const appearance = {
+            ...(style.fontFamily === undefined ? {} : { fontFamily: style.fontFamily }),
+            ...(style.fontSize === undefined ? {} : { fontSize: style.fontSize }),
+            ...(style.textAlign === undefined ? {} : { textAlign: style.textAlign }),
+        };
+        const existing = elements.some(el => el.id === id && !el.isDeleted);
+        const operations: DiagramOperation[] = existing
+            ? [{ kind: "element.rename", id, name: text }, { kind: "element.style", ids: [id], style: appearance }]
+            : [{ kind: "primitive.create", id, primitive: { type: "text", bounds: { x, y, width, height }, text },
+                style: appearance }];
+        if ((!existing && !text.trim()) || applyOperations(operations)) {
+            setEditingText(null);
+            setActiveTool('selection');
+        }
+    }, [applyOperations, editingText, elements]);
 
     const handleElementComplete = useCallback(() => {
         setActiveTool('selection');
@@ -284,49 +296,20 @@ function DrawingApp() {
     // Slice 4: routing style lives on the arrow element, so it persists,
     // undoes, and syncs like any other element field.
     const updateRouting = useCallback((routing: 'orthogonal' | 'straight' | 'curved') => {
-        if (selectedElementIds.length !== 1) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === selectedElementIds[0] && el.type === 'arrow' && !el.isDeleted
-                ? { ...el, routing }
-                : el
-        ));
-    }, [selectedElementIds, setElementsWithUndo]);
-
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "connector.presentation", id: selectedElementIds[0], presentation: { routing } }]);
+    }, [applyOperations, selectedElementIds]);
     const updateLineStyle = useCallback((lineStyle: 'solid' | 'dashed' | 'dotted') => {
-        if (selectedElementIds.length !== 1) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === selectedElementIds[0] && (el.type === 'arrow' || el.type === 'line') && !el.isDeleted
-                ? { ...el, lineStyle }
-                : el
-        ));
-    }, [selectedElementIds, setElementsWithUndo]);
-
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "connector.presentation", id: selectedElementIds[0], presentation: { lineStyle } }]);
+    }, [applyOperations, selectedElementIds]);
     const updateStartArrow = useCallback((startArrow: boolean) => {
-        if (selectedElementIds.length !== 1) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === selectedElementIds[0] && el.type === 'arrow' && !el.isDeleted
-                ? { ...el, startArrow }
-                : el
-        ));
-    }, [selectedElementIds, setElementsWithUndo]);
-
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "connector.presentation", id: selectedElementIds[0], presentation: { startArrow } }]);
+    }, [applyOperations, selectedElementIds]);
     const updateText = useCallback((text: string) => {
-        if (selectedElementIds.length !== 1) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === selectedElementIds[0] && !el.isDeleted
-                ? { ...el, text }
-                : el
-        ));
-    }, [selectedElementIds, setElementsWithUndo]);
-
-    const updateSingleGeometry = useCallback((patch: GeometryPatch) => {
-        if (selectedElementIds.length !== 1) return;
-        setElementsWithUndo(prev => prev.map(el =>
-            el.id === selectedElementIds[0] && !el.isDeleted
-                ? { ...el, ...patch }
-                : el
-        ));
-    }, [selectedElementIds, setElementsWithUndo]);
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.rename", id: selectedElementIds[0], name: text }]);
+    }, [applyOperations, selectedElementIds]);
+    const updateSingleGeometry = useCallback((bounds: GeometryPatch) => {
+        if (selectedElementIds.length === 1) applyOperations([{ kind: "element.bounds", id: selectedElementIds[0], bounds }]);
+    }, [applyOperations, selectedElementIds]);
 
     const alignSelection = useCallback((mode: AlignMode) => {
         applyOperations([{ kind: "elements.align", ids: selectedElementIds, mode }]);
@@ -396,17 +379,14 @@ function DrawingApp() {
                 e.key === 'ArrowDown' ? { x: 0, y: step } : null;
             if (delta && selectedElementIds.length > 0) {
                 e.preventDefault();
-                setElementsWithUndo(prev => moveWithFrames(
-                    prev,
-                    new Map(selectedElementIds.map(id => [id, delta]))
-                ));
+                applyOperations([{ kind: "elements.translate", ids: selectedElementIds, delta }]);
             }
         }
         if (e.key === ' ' && !isPanning) {
             setIsPanning(true);
             document.body.style.cursor = 'grab';
         }
-    }, [canEdit, deleteSelectedElements, duplicateSelectedElements, elements, handleUndo, handleRedo, isPanning, selectedElementIds, setElementsWithUndo, slashPos]);
+    }, [canEdit, deleteSelectedElements, duplicateSelectedElements, elements, handleUndo, handleRedo, isPanning, selectedElementIds, applyOperations, slashPos]);
 
     const handleKeyUp = useCallback((e: KeyboardEvent) => {
         if (e.key === ' ') {
@@ -467,12 +447,12 @@ function DrawingApp() {
                 }
                 const { elements, connections, diagnostics: decodeIssues } = readDiagramArrays(data.elements, data.connections);
 
-                setElements((prev: DrawElement[]): DrawElement[] => {
+                receiveElements((prev: DrawElement[]): DrawElement[] => {
                     const mergedElements = mergeElements(data.accessLevel === "VIEW" ? [] : prev, elements, currentDiagramId);
                     return mergedElements;
                 });
 
-                setConnections((prev: Connection[]): Connection[] => {
+                receiveConnections((prev: Connection[]): Connection[] => {
                     const mergedConnections = mergeConnections(data.accessLevel === "VIEW" ? [] : prev, connections, currentDiagramId);
                     return mergedConnections;
                 });
@@ -504,11 +484,11 @@ function DrawingApp() {
         setLoading(true);
         setLoadIssue(null);
         resetHistory();
-        setElements(cachedElements);
-        setConnections(cachedConnections);
+        receiveElements(cachedElements);
+        receiveConnections(cachedConnections);
         void getDiagramFromDatabase();
         return () => controller.abort();
-    }, [currentDiagramId, loadAttempt, navigate, resetHistory, setElements, setConnections]);
+    }, [currentDiagramId, loadAttempt, navigate, resetHistory, receiveElements, receiveConnections]);
 
     useEffect(() => {
         const trackCursor = (e: MouseEvent) => {
@@ -587,12 +567,12 @@ function DrawingApp() {
         ) :
             <CanvasProvider
                 value={{
-                    elements,
-                    setElements: setElementsWithUndo,
+                    elements: preview ? [...preview.elements] : elements,
                     applyOperations,
                     beginGesture,
                     endGesture,
-                    cancelGesture,
+                    showGesture,
+                    showErasure,
                     tool: activeTool,
                     setActiveTool,
                     selectedElementIds,
@@ -611,8 +591,7 @@ function DrawingApp() {
                     setArrowStartPoint,
                     arrowEndPoint,
                     setArrowEndPoint,
-                    connections,
-                    setConnections: setConnectionsWithUndo,
+                    connections: preview ? [...preview.connections] : connections,
                     peerConnectionsRef,
                     dataChannelsRef,
                     peerIdRef,
@@ -713,7 +692,8 @@ function DrawingApp() {
                         )}
                         <div className="relative min-w-0 flex-1 bg-white">
                             <Canvas canEdit={canEdit} peerCanEditRef={peerCanEditRef} channelVersion={channelVersion}
-                                isPanning={isPanning} setPeerElements={setElements} setPeerConnections={setConnections} />
+                                isPanning={isPanning} committed={{ elements, connections }}
+                                setPeerElements={receiveElements} setPeerConnections={receiveConnections} />
                             <LibraryFlyout
                                 open={canEdit && libraryOpen}
                                 pinned={layout.libraryPinned}

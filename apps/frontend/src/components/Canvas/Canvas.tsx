@@ -1,11 +1,9 @@
-import { deleteSelectionOperations } from "@flowdraw/core/diagram";
+import { deleteSelectionOperations, MAX_STROKE_POINTS, type GesturePreviewOperation, type OperationEndpoint } from "@flowdraw/core/diagram";
 import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
-import { ArrowElement, DrawElement, ElementType, IconElement, LineElement, Point, ResizeDirection, TextElement } from '../../types';
+import { ArrowElement, DrawElement, ElementType, LineElement, Point, ResizeDirection, TextElement } from '../../types';
 import { calculateClosestBoundaryPoint, generateId } from '../../utils/helpers';
 import { useDrawOnCanvas } from '../../hooks/useDrawOnCanvas';
 import { useCursorUtils } from '../../hooks/useCursorUtils';
-import { useRotateAndResizeElements } from '../../hooks/useRotateAndResizeElements';
-import { useTranslateElements } from '../../hooks/useTranslateElements';
 import { useCanvasContext } from '../../contexts/CanvasContext/CanvasContext';
 import { defaultStyle } from '../../constants';
 import { Connection } from '../../types';
@@ -16,25 +14,17 @@ import { drawCurrentElement } from '../../utils/drawCurrentElement';
 import { getTechIcon } from '../../icons/techIcons';
 import { subscribeIconLoads } from '../../icons/iconImageCache';
 import { ICON_DRAG_MIME } from '../ComponentLibrary';
-import { inferSide } from '../../utils/anchors';
 import { findConnectionHandleAt, shouldCommitArrow } from '../../utils/connectionHandles';
 import {
-  applyShapePatches,
   findArrowEndpointHandleAt,
   findWaypointHandleAt,
-  reassignEndpoint,
   waypointInsertSlot,
   type ArrowEnd,
 } from '../../utils/connectionEdit';
-import { getConnectedArrowEndPoints } from '../../utils/geometry';
+import { getConnectedArrowEndPoints, getRotatedCorners } from '../../utils/geometry';
 import { computeArrowPath } from '../../hooks/useRender/renderArrow';
 import { nearestPathSegment } from '../../utils/connectionEdit';
-import {
-  bboxUnion,
-  bringForward,
-  duplicateElements,
-  sendBackward,
-} from '../../utils/diagramOps';
+import { bboxUnion } from "../../utils/diagramOps";
 import ContextMenu, { MENU_DIVIDER, type ContextMenuItem } from '../ContextMenu';
 
 type CanvasProps = {
@@ -42,19 +32,20 @@ type CanvasProps = {
   isPanning: boolean;
   peerCanEditRef: React.MutableRefObject<Record<string, boolean>>;
   channelVersion: number;
+  committed: { elements: DrawElement[]; connections: Connection[] };
   setPeerElements: React.Dispatch<React.SetStateAction<DrawElement[]>>;
   setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
 };
 
-const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }) => {
+const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, channelVersion, committed, setPeerElements, setPeerConnections }) => {
 
   const {
     elements,
-    setElements,
     applyOperations,
     beginGesture,
     endGesture,
-    cancelGesture,
+    showGesture,
+    showErasure,
     tool,
     setActiveTool,
     selectedElementIds,
@@ -73,23 +64,25 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     setArrowStartPoint,
     arrowEndPoint,
     setArrowEndPoint,
-    connections,
-    setConnections
+    connections
   } = useCanvasContext();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
-  const [isRotating, setIsRotating] = useState(false);
+  const [rotationPivot, setRotationPivot] = useState<Point | null>(null);
+  const gestureIds = useRef<string[]>([]);
+  const erased = useRef(new Set<string>());
   const [startPoint, setStartPoint] = useState<Point>({ x: 0, y: 0 });
   const [currentElement, setCurrentElement] = useState<DrawElement | null>(null);
   const [resizeDirection, setResizeDirection] = useState<ResizeDirection>(null);
   // Slice 4: endpoint / waypoint reassignment drags on the selected arrow.
-  const [endpointDrag, setEndpointDrag] = useState<{ arrowId: string; which: ArrowEnd } | null>(null);
+  const [endpointDrag, setEndpointDrag] = useState<{ arrowId: string; connectionId: string; which: ArrowEnd } | null>(null);
   const [waypointDrag, setWaypointDrag] = useState<{
     arrowId: string;
     index: number;
+    waypoints: Point[];
     /** Elbow-preserving segment drag: project onto the segment normal. */
     pin?: { anchor: Point; nx: number; ny: number };
   } | null>(null);
@@ -97,10 +90,8 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
 
   const { redrawCanvas } = useDrawOnCanvas(canvasRef, isDrawing, currentElement);
   const { updateCursor, checkResizeHandle, checkRotateHandle, findElementAtPosition } = useCursorUtils(canvasRef);
-  const { resizeElements, rotateElements, setOriginalElements, setRotationStartPoint } = useRotateAndResizeElements();
-  const { translateElements, setTranslationStartElements } = useTranslateElements();
 
-  const { peerStates, setMyState } = useWebRTC({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
+  const { peerStates, setMyState } = useWebRTC({ currentElement, committed, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
 
   const handleContextMenu = (event: React.MouseEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -117,10 +108,8 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
 
     if (single && single.type === 'arrow') {
       const arrow = single as ArrowElement;
-      const setArrow = (patch: Partial<ArrowElement>) =>
-        setElements(prev => prev.map(el =>
-          el.id === arrow.id && el.type === 'arrow' ? { ...el, ...patch } : el
-        ));
+      const setArrow = (presentation: Partial<Pick<ArrowElement, "routing" | "lineStyle" | "startArrow">>) =>
+        applyOperations([{ kind: "connector.presentation", id: arrow.id, presentation }]);
       const routing = arrow.routing ?? 'orthogonal';
       items.push(
         { label: `Routing: Elbow${routing === 'orthogonal' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'orthogonal' }) },
@@ -172,23 +161,20 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
 
     items.push({
       label: 'Bring forward',
-      action: () => setElements(prev => bringForward(prev, ids)),
+      action: () => applyOperations([{ kind: "elements.order", ids, direction: "forward" }]),
     });
     items.push({
       label: 'Send backward',
-      action: () => setElements(prev => sendBackward(prev, ids)),
+      action: () => applyOperations([{ kind: "elements.order", ids, direction: "backward" }]),
     });
     items.push({
       label: 'Duplicate',
       hint: 'Ctrl+D',
       action: () => {
-        const { elements: next, connections: nextConns, newIds } = duplicateElements(
-          elements, connections, ids, generateId
-        );
-        if (newIds.length === 0) return;
-        setElements(() => next);
-        setConnections(() => nextConns);
-        setSelectedElementIds(newIds);
+        const previous = new Set(committed.elements.map(el => el.id));
+        applyOperations([{ kind: "elements.duplicate", ids, idPrefix: generateId() }], result => {
+          setSelectedElementIds(result.changes.elementIds.filter(id => !previous.has(id)));
+        });
       },
     });
     items.push({
@@ -226,20 +212,12 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
         if (existing >= 0) {
           const wps = [...(arrow.waypoints ?? [])];
           wps.splice(existing, 1);
-          setElements(prev =>
-            prev.map(el =>
-              el.id === arrow.id && el.type === 'arrow' ? { ...el, waypoints: wps } : el
-            )
-          );
+          applyOperations([{ kind: "connector.presentation", id: arrow.id, presentation: { waypoints: wps } }]);
           return;
         }
         const wps = [...(arrow.waypoints ?? [])];
         wps.splice(waypointInsertSlot(start, wps, end, point), 0, point);
-        setElements(prev =>
-          prev.map(el =>
-            el.id === arrow.id && el.type === 'arrow' ? { ...el, waypoints: wps } : el
-          )
-        );
+        applyOperations([{ kind: "connector.presentation", id: arrow.id, presentation: { waypoints: wps } }]);
         return;
       }
       setSelectedElementIds([clickedElement.id]);
@@ -259,173 +237,19 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
   };
 
   const createElement = (type: ElementType, start: Point): DrawElement | null => {
-    const id = generateId();
-
-    // All elements can have text, so always call onTextEdit if tool is 'text'
-    if (type === 'text') {
-      const textElement: DrawElement = {
-        id,
-        type: 'text',
-        x: start.x,
-        y: start.y,
-        width: 200,
-        height: 24,
-        angle: 0,
-        style: { ...defaultStyle },
-        isSelected: true,
-        text: '',
-        connectionIds: [],
-        version: Date.now(),
-        versionNonce: Math.random(),
-        isDeleted: false
-      };
-      onTextEdit(textElement as TextElement);
-      return textElement;
-    }
-
-    // For other types, create the element and call onTextEdit if tool is 'text'
-    let element: DrawElement | null = null;
+    const base = { ...start, id: generateId(), width: 0, height: 0, angle: 0,
+      style: { ...defaultStyle }, isSelected: false, text: "", connectionIds: [],
+      version: 0, versionNonce: 0, isDeleted: false };
     switch (type) {
-      case 'freedraw':
-        element = {
-          id,
-          type: 'freedraw',
-          points: [start],
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'rectangle':
-        element = {
-          id,
-          type: 'rectangle',
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'ellipse':
-        element = {
-          id,
-          type: 'ellipse',
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'arrow':
-        element = {
-          id,
-          type: 'arrow',
-          startPoint: start,
-          endPoint: start,
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionId: "",
-          startSide: null,
-          endSide: null,
-          direction: "right",
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'line':
-        element = {
-          id,
-          type: 'line',
-          startPoint: start,
-          endPoint: start,
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'diamond':
-        element = {
-          id,
-          type: 'diamond',
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      case 'rhombus':
-        element = {
-          id,
-          type: 'rhombus',
-          x: start.x,
-          y: start.y,
-          width: 0,
-          height: 0,
-          angle: 0,
-          style: { ...defaultStyle },
-          isSelected: false,
-          text: '',
-          connectionIds: [],
-          version: Date.now(),
-          versionNonce: Math.random(),
-          isDeleted: false
-        };
-        break;
-      default:
-        return null;
+      case "freedraw": return { ...base, type, points: [start] };
+      case "text": return { ...base, type, width: 200, height: 24 };
+      case "frame": return { ...base, type, children: [] };
+      case "rectangle": case "ellipse": case "diamond": case "rhombus": return { ...base, type };
+      case "line": return { ...base, type, startPoint: start, endPoint: start };
+      case "arrow": return { ...base, type, startPoint: start, endPoint: start, connectionId: "",
+        startSide: null, endSide: null, direction: "right" };
+      default: return null;
     }
-
-    return element;
   };
 
   const findElementsInSelectionBox = () => {
@@ -451,6 +275,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       return;
     }
     beginGesture();
+    gestureIds.current = [...selectedElementIds];
     setStartPoint(point);
     if (tool !== 'arrow') {
       setHoveredElement(null);
@@ -459,15 +284,19 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     }
 
     if (tool === 'eraser') {
+      erased.current.clear();
       setIsDrawing(true);
       return;
     }
 
     const isMouseOnRotationHandle = tool === 'selection' && checkRotateHandle(point);
     if (selectedElementIds.length > 0 && isMouseOnRotationHandle) {
-      setIsRotating(true);
-      setRotationStartPoint(point);
-      return;
+      const bounds = bboxUnion(elements.filter(el => gestureIds.current.includes(el.id) && !el.isDeleted)
+        .flatMap(el => getRotatedCorners(el).map(corner => ({ ...corner, width: 0, height: 0 }))));
+      if (bounds) {
+        setRotationPivot({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
+        return;
+      }
     }
 
     // Waypoint handles (small circles on the routed path) drag pinned
@@ -487,7 +316,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
           ? -1
           : findWaypointHandleAt(arrow.waypoints, point, 10 / scale);
         if (wpi >= 0) {
-          setWaypointDrag({ arrowId: sel.id, index: wpi });
+          setWaypointDrag({ arrowId: sel.id, index: wpi, waypoints: arrow.waypoints ?? [] });
           return;
         }
       }
@@ -515,14 +344,11 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
           const a = path[seg];
           const b = path[seg + 1];
           const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-          setElements(prev =>
-            prev.map(el =>
-              el.id === arrow.id && el.type === 'arrow' ? { ...el, waypoints: wps } : el
-            )
-          );
+          showGesture({ kind: "connector.presentation", id: arrow.id, presentation: { waypoints: wps } });
           setWaypointDrag({
             arrowId: arrow.id,
             index: slot,
+            waypoints: wps,
             pin: { anchor: point, nx: -(b.y - a.y) / len, ny: (b.x - a.x) / len },
           });
           return;
@@ -543,22 +369,14 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
           const arrow = sel as ArrowElement;
           const conn = connections.find(c => c.id === arrow.connectionId);
           if (conn) {
-            const detached = reassignEndpoint(arrow, conn, resizeDir, { point }, elements);
-            setElements(prev =>
-              applyShapePatches(
-                prev.map(el => (el.id === arrow.id ? detached.arrow : el)),
-                detached.shapePatches
-              )
-            );
-            setConnections(prev => prev.map(c => (c.id === detached.connection.id ? detached.connection : c)));
-            setEndpointDrag({ arrowId: arrow.id, which: resizeDir });
+            showGesture({ kind: "connection.reconnect", id: conn.id, end: resizeDir, target: { point } });
+            setEndpointDrag({ arrowId: arrow.id, connectionId: conn.id, which: resizeDir });
             return;
           }
         }
       }
       setIsResizing(true);
       setResizeDirection(resizeDir);
-      setOriginalElements(elements.filter(el => selectedElementIds.includes(el.id)));
       return;
     }
 
@@ -582,7 +400,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     if (tool === 'selection' && !event.shiftKey && clickedElement && selectedElementIds.includes(clickedElement.id)) {
       setIsTranslating(true);
 
-      setTranslationStartElements(elements);
       return;
     }
 
@@ -638,8 +455,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     });
     if (!canEdit) return;
 
-    const deltaX = currentPoint.x - startPoint.x;
-    const deltaY = currentPoint.y - startPoint.y;
 
     if (tool === 'arrow') {
       const elementUnderCursor = findElementAtPosition(currentPoint);
@@ -678,56 +493,9 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       setArrowEndPoint(null);
     }
 
-    if (isRotating) {
-      rotateElements(currentPoint);
-      return;
-    }
-
-    if (isResizing && resizeDirection) {
-      resizeElements(resizeDirection, startPoint, currentPoint);
-      return;
-    }
-
-    // Live endpoint drag: the grabbed end follows the pointer; the commit on
-    // mouse-up decides detach vs reattach. The far end is never touched.
-    if (endpointDrag) {
-      const { arrowId, which } = endpointDrag;
-      setElements(prev =>
-        prev.map(el => {
-          if (el.id !== arrowId || el.type !== 'arrow') return el;
-          return which === 'start'
-            ? { ...el, startPoint: { ...currentPoint } }
-            : { ...el, endPoint: { ...currentPoint } };
-        })
-      );
-      return;
-    }
-
-    // Live waypoint drag: pinned intent follows the pointer absolutely, so it
-    // survives subsequent node moves unchanged. Segment drags (pin) project
-    // onto the segment normal, preserving elbows.
-    if (waypointDrag) {
-      const { arrowId, index, pin } = waypointDrag;
-      let next = { ...currentPoint };
-      if (pin) {
-        const t = (currentPoint.x - pin.anchor.x) * pin.nx + (currentPoint.y - pin.anchor.y) * pin.ny;
-        next = { x: pin.anchor.x + pin.nx * t, y: pin.anchor.y + pin.ny * t };
-      }
-      const target = next;
-      setElements(prev =>
-        prev.map(el => {
-          if (el.id !== arrowId || el.type !== 'arrow') return el;
-          const wps = [...(el.waypoints ?? [])];
-          if (index < 0 || index >= wps.length) return el;
-          wps[index] = { ...target };
-          return { ...el, waypoints: wps };
-        })
-      );
-      return;
-    }
-
-    if (isTranslating) {
-      translateElements(deltaX, deltaY);
+    const transform = transformAt(currentPoint);
+    if (transform) {
+      showGesture(transform);
       return;
     }
 
@@ -737,13 +505,8 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     }
 
     if (tool === 'eraser' && isDrawing) {
-      setElements(prev => prev.map(element => (
-        !element.isDeleted && !element.isMarkedForDeletion &&
-        currentPoint.x >= element.x && currentPoint.x <= element.x + element.width &&
-        currentPoint.y >= element.y && currentPoint.y <= element.y + element.height
-          ? { ...element, isMarkedForDeletion: true }
-          : element
-      )));
+      markErasure(currentPoint);
+      showErasure(erased.current);
       return;
     }
 
@@ -760,20 +523,59 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
 
   };
 
+  const markErasure = (point: Point) => {
+    for (const element of committed.elements) {
+      if (element.isDeleted || element.type === "opaque") continue;
+      if (point.x >= element.x && point.x <= element.x + element.width &&
+          point.y >= element.y && point.y <= element.y + element.height) erased.current.add(element.id);
+    }
+  };
+
+  const transformAt = (point: Point): GesturePreviewOperation | undefined => {
+    const delta = { x: point.x - startPoint.x, y: point.y - startPoint.y };
+    const id = gestureIds.current[0];
+    if (rotationPivot) {
+      const angle = (p: Point) => Math.atan2(p.y - rotationPivot.y, p.x - rotationPivot.x);
+      const degrees = (angle(point) - angle(startPoint)) * 180 / Math.PI;
+      return { kind: "elements.rotate", ids: gestureIds.current, pivot: rotationPivot, degrees };
+    }
+    if (isResizing && resizeDirection && id) {
+      if (resizeDirection === "start" || resizeDirection === "end") {
+        return { kind: "line.endpoint", id, end: resizeDirection, point };
+      }
+      const original = committed.elements.find(el => el.id === id);
+      if (original && original.type !== "freedraw" && original.type !== "arrow" && original.type !== "line") {
+        return { kind: "element.resizeHandle", id, handle: resizeDirection, delta };
+      }
+    }
+    if (endpointDrag) return { kind: "connection.reconnect", id: endpointDrag.connectionId, end: endpointDrag.which, target: { point } };
+    if (waypointDrag) {
+      const { arrowId, index, pin } = waypointDrag;
+      let target = point;
+      if (pin) {
+        const t = (point.x - pin.anchor.x) * pin.nx + (point.y - pin.anchor.y) * pin.ny;
+        target = { x: pin.anchor.x + pin.nx * t, y: pin.anchor.y + pin.ny * t };
+      }
+      const waypoints = [...waypointDrag.waypoints];
+      waypoints[index] = target;
+      return { kind: "connector.presentation", id: arrowId, presentation: { waypoints } };
+    }
+    if (isTranslating) return { kind: "elements.translate", ids: gestureIds.current, delta };
+    return undefined;
+  };
+
   const updateElement = (element: DrawElement, currentPoint: Point, startPoint: Point): DrawElement => {
     const updated = { ...element };
     switch (element.type) {
       case 'freedraw': {
-        // Add the new point to the points array
-        const points = [...(element.points || []), currentPoint];
-        // Update bounding box
-        const xs = points.map(p => p.x);
-        const ys = points.map(p => p.y);
+        const previous = element.points;
+        const points = previous.length === MAX_STROKE_POINTS
+          ? [...previous.slice(0, -1), currentPoint] : [...previous, currentPoint];
         if (updated.type === "freedraw") updated.points = points;
-        updated.x = Math.min(...xs);
-        updated.y = Math.min(...ys);
-        updated.width = Math.max(...xs) - updated.x;
-        updated.height = Math.max(...ys) - updated.y;
+        updated.x = Math.min(element.x, currentPoint.x);
+        updated.y = Math.min(element.y, currentPoint.y);
+        updated.width = Math.max(element.x + element.width, currentPoint.x) - updated.x;
+        updated.height = Math.max(element.y + element.height, currentPoint.y) - updated.y;
         break;
       }
 
@@ -781,6 +583,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       case 'ellipse':
       case 'diamond':
       case 'rhombus':
+      case 'frame':
         updated.x = Math.min(startPoint.x, currentPoint.x);
         updated.y = Math.min(startPoint.y, currentPoint.y);
         updated.width = Math.abs(currentPoint.x - startPoint.x);
@@ -824,207 +627,92 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     return updated;
   };
 
-  const handleMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!canEdit) return;
-    try {
-      finishCanvasGesture(event);
-    } finally {
-      endGesture();
-    }
-  };
-
-  const finishCanvasGesture = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    // Endpoint reassignment commit: snap the dragged end, detach from the old
-    // shape and attach to the new one (or free canvas). Single commit, so undo
-    // restores the pre-drag attachment in one step.
-    if (endpointDrag) {
-      const { arrowId, which } = endpointDrag;
-      const point = getCoordinates(event);
-      const arrow = elements.find(el => el.id === arrowId);
-      const conn = arrow && arrow.type === 'arrow'
-        ? connections.find(c => c.id === arrow.connectionId)
-        : undefined;
-      if (arrow && arrow.type === 'arrow' && conn) {
-        const under = findElementAtPosition(point, arrowId);
-        const snapTarget = under && !under.isDeleted && under.type !== 'arrow' && under.type !== 'line'
-          ? { point: calculateClosestBoundaryPoint(under, point) ?? point, elementId: under.id }
-          : { point };
-        const { arrow: nextArrow, connection: nextConn, shapePatches } = reassignEndpoint(
-          arrow, conn, which, snapTarget, elements
-        );
-        setElements(prev =>
-          applyShapePatches(
-            prev.map(el => (el.id === arrowId ? nextArrow : el)),
-            shapePatches
-          )
-        );
-        setConnections(prev => prev.map(c => (c.id === nextConn.id ? nextConn : c)));
-      }
-      setEndpointDrag(null);
-    } else if (waypointDrag) {
-      // Waypoint positions already tracked the pointer; nothing to snap.
-      setWaypointDrag(null);
-    } else if (isDrawing && tool === 'arrow' && currentElement?.type === 'arrow') {
-      // Commit release-exact geometry: the pointer may have moved since the
-      // last mousemove render.
-      const newArrow = updateElement({ ...currentElement }, getCoordinates(event), startPoint) as ArrowElement;
-      const connectionId = generateId();
-      newArrow.connectionId = connectionId;
-
-      // Initialize connection with required fields
-      const newConnection: Connection = {
-        id: connectionId,
-        arrowElementId: newArrow.id,
-        startElementId: undefined,
-        endElementId: undefined,
-        startAngle: undefined,
-        endAngle: undefined,
-        version: Date.now(),
-        versionNonce: Math.random(),
-        isDeleted: false
-      };
-
-      // Handle start element if exists
-      if (arrowStartPoint?.elementId) {
-        const startElement = elements.find(el => el.id === arrowStartPoint.elementId);
-        if (startElement) {
-          newArrow.startSide = inferSide(startElement, arrowStartPoint.point);
-          newConnection.startElementId = startElement.id;
-          newConnection.startAngle = Math.atan2(
-            arrowStartPoint.point.y - (startElement.y + startElement.height / 2),
-            arrowStartPoint.point.x - (startElement.x + startElement.width / 2)
-          );
-
-          // Update start element's connectionIds
-          setElements(prev =>
-            prev.map(el =>
-              el.id === startElement.id
-                ? { ...el, connectionIds: [...el.connectionIds, connectionId] }
-                : el
-            )
-          );
-        }
-      }
-
-      // Handle end element if exists
-      if (arrowEndPoint?.elementId) {
-        const endElement = elements.find(el => el.id === arrowEndPoint.elementId);
-        if (endElement) {
-          newArrow.endSide = inferSide(endElement, arrowEndPoint.point);
-          newConnection.endElementId = endElement.id;
-          newConnection.endAngle = Math.atan2(
-            arrowEndPoint.point.y - (endElement.y + endElement.height / 2),
-            arrowEndPoint.point.x - (endElement.x + endElement.width / 2)
-          );
-
-          // Update end element's connectionIds
-          setElements(prev =>
-            prev.map(el =>
-              el.id === endElement.id
-                ? { ...el, connectionIds: [...el.connectionIds, connectionId] }
-                : el
-            )
-          );
-        }
-      }
-
-      // Drop accidental clicks: free endpoints need a real drag distance.
-      // Attached connectors always commit.
-      const attached = Boolean(newConnection.startElementId || newConnection.endElementId);
-      if (!shouldCommitArrow(newArrow.startPoint, newArrow.endPoint, attached, 4 / scale)) {
-        setIsDrawing(false);
-        setCurrentElement(null);
-        setArrowStartPoint(null);
-        setArrowEndPoint(null);
-        return;
-      }
-
-      setElements(prev => [...prev, newArrow]);
-      setConnections(prev => [...prev, newConnection]);
-
-      setCurrentElement(null);
-    } else if (isDrawing && currentElement && tool !== 'selection') {
-      const completed = updateElement(currentElement, getCoordinates(event), startPoint);
-      const hasGeometry = completed.type === 'text' ||
-        (completed.type === 'line' || completed.type === 'freedraw'
-          ? completed.width > 0 || completed.height > 0
-          : completed.width > 0 && completed.height > 0);
-      if (hasGeometry) setElements(prev => [...prev, completed]);
-    }
-
+  const clearGesture = () => {
+    endGesture();
+    setCurrentElement(null);
+    setIsDrawing(false);
+    setEndpointDrag(null);
+    setWaypointDrag(null);
+    setIsTranslating(false);
+    setRotationPivot(null);
+    setIsResizing(false);
+    setResizeDirection(null);
     setHoveredElement(null);
+    setArrowStartPoint(null);
+    setArrowEndPoint(null);
+    setSelectionBox(null);
+    erased.current.clear();
+  };
 
-    if (tool === 'eraser' && isDrawing) {
-      // Remove elements marked for deletion (including freedraw)
-      const ids = elements.filter(el => el.isMarkedForDeletion && !el.isDeleted).map(el => el.id);
-      const operations = deleteSelectionOperations({ elements, connections }, ids);
-      if (operations.length && !applyOperations(operations)) {
-        setElements(previous => previous.map(el => el.isMarkedForDeletion ? { ...el, isMarkedForDeletion: false } : el));
-      }
-      setIsDrawing(false);
-      return;
-    }
-    if (isRotating) {
-      setIsRotating(false);
-      setRotationStartPoint(null);
-    }
-    if (isResizing) {
-      if (resizeDirection) resizeElements(resizeDirection, startPoint, getCoordinates(event));
-      setIsResizing(false);
-      setResizeDirection(null);
-      setOriginalElements([]);
-    } else if (isTranslating) {
-      const point = getCoordinates(event);
-      translateElements(point.x - startPoint.x, point.y - startPoint.y);
-      setIsTranslating(false);
-      setTranslationStartElements([]);
-    } else if (isDrawing) {
-      if (tool === 'selection' && selectionBox?.isActive) {
-        const selectedElements = findElementsInSelectionBox();
-        setSelectedElementIds(prev => [...new Set([...prev, ...selectedElements])]);
-        setSelectionBox(null);
-      }
-    }
+  const snapAt = (point: Point, excluded?: string): OperationEndpoint => {
+    const under = findElementAtPosition(point, excluded);
+    return under && !under.isDeleted && under.type !== "arrow" && under.type !== "line" && under.type !== "opaque"
+      ? { elementId: under.id, point: calculateClosestBoundaryPoint(under, point) ?? point }
+      : { point };
+  };
 
-    if (isDrawing || isTranslating) {
-      setIsDrawing(false);
-      setCurrentElement(null);
+  const handleMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!canEdit || !(isDrawing || isTranslating || rotationPivot || isResizing || endpointDrag || waypointDrag)) return;
+    const point = getCoordinates(event);
+    try {
+      if (endpointDrag) {
+        applyOperations([{ kind: "connection.reconnect", id: endpointDrag.connectionId,
+          end: endpointDrag.which, target: snapAt(point, endpointDrag.arrowId) }]);
+        return;
+      }
+      const transform = transformAt(point);
+      if (transform) {
+        applyOperations([transform]);
+        return;
+      }
+      if (tool === "eraser") {
+        markErasure(point);
+        applyOperations(deleteSelectionOperations(committed, [...erased.current]));
+        return;
+      }
+      if (tool === "selection") {
+        if (selectionBox?.isActive) {
+          const selected = findElementsInSelectionBox();
+          setSelectedElementIds(prev => [...new Set([...prev, ...selected])]);
+        }
+        return;
+      }
+      if (!currentElement) return;
+      const completed = updateElement(currentElement, point, startPoint);
+      const { id, x, y, width, height } = completed;
+      const bounds = { x, y, width, height };
+      if (completed.type === "arrow") {
+        const start = arrowStartPoint?.elementId
+          ? { point: arrowStartPoint.point, elementId: arrowStartPoint.elementId }
+          : { point: completed.startPoint };
+        const end = snapAt(point);
+        if (shouldCommitArrow(completed.startPoint, point, Boolean(arrowStartPoint?.elementId || "elementId" in end), 4 / scale)) {
+          applyOperations([{ kind: "connection.create", id: generateId(), arrowId: id, start, end }]);
+        }
+      } else if (completed.type === "text") {
+        onTextEdit(completed);
+      } else if (completed.type === "line" && (width || height)) {
+        applyOperations([{ kind: "primitive.create", id, primitive: { type: "line", start: completed.startPoint, end: completed.endPoint } }]);
+      } else if (completed.type === "freedraw" && (width || height)) {
+        applyOperations([{ kind: "primitive.create", id, primitive: { type: "freedraw", points: completed.points } }]);
+      } else if ((completed.type === "rectangle" || completed.type === "ellipse" || completed.type === "diamond" ||
+        completed.type === "rhombus" || completed.type === "frame") && width > 0 && height > 0) {
+        applyOperations([{ kind: "primitive.create", id, primitive: { type: completed.type, bounds } }]);
+      }
       onElementComplete();
+    } finally {
+      clearGesture();
     }
   };
 
-  // Escape cancels an in-progress creation without leaving entities behind,
-  // or aborts an endpoint / waypoint drag, restoring the pre-drag attachment.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      const tag = (document.activeElement?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea') return;
-      if (endpointDrag || waypointDrag || isTranslating || isRotating || isResizing || (tool === 'eraser' && isDrawing)) {
-        cancelGesture();
-        setEndpointDrag(null);
-        setWaypointDrag(null);
-        setIsTranslating(false);
-        setTranslationStartElements([]);
-        setIsRotating(false);
-        setRotationStartPoint(null);
-        setIsResizing(false);
-        setResizeDirection(null);
-        setOriginalElements([]);
-        setIsDrawing(false);
-        return;
-      }
-      if (currentElement && (tool === 'arrow' || isDrawing)) {
-        cancelGesture();
-        setCurrentElement(null);
-        setIsDrawing(false);
-        setArrowStartPoint(null);
-        setArrowEndPoint(null);
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "")) return;
+      clearGesture();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentElement, tool, isDrawing, endpointDrag, waypointDrag, isTranslating, isRotating, isResizing, cancelGesture, setTranslationStartElements, setRotationStartPoint, setOriginalElements, setArrowStartPoint, setArrowEndPoint]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   // Library placement: the sidebar dispatches `flowdraw:place-icon` with an
   // icon id and an optional world point (drop position). Click-to-place
@@ -1042,24 +730,9 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       }
       : { x: 0, y: 0 });
     const id = generateId();
-    const icon: IconElement = {
-      id,
-      type: 'icon',
-      icon: iconId,
-      x: at.x - W / 2,
-      y: at.y - H / 2,
-      width: W,
-      height: H,
-      angle: 0,
-      style: { ...defaultStyle, strokeColor: def.brandColor, backgroundColor: 'transparent', fillStyle: 'solid' },
-      isSelected: true,
-      text: def.name,
-      connectionIds: [],
-      version: Date.now(),
-      versionNonce: Math.random(),
-      isDeleted: false,
-    };
-    setElements(prev => [...prev, icon]);
+    if (!applyOperations([{ kind: "component.create", component: {
+      id, technology: iconId, placement: { kind: "absolute", point: { x: at.x - W / 2, y: at.y - H / 2 } },
+    } }])) return;
     setSelectedElementIds([id]);
     setActiveTool('selection');
   };

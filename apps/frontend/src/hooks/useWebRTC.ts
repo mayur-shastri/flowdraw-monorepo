@@ -7,6 +7,7 @@ import { mergeConnections } from "../webrtc/mergeConnections";
 
 type PropType = {
     currentElement: DrawElement | null;
+    committed: { elements: DrawElement[]; connections: Connection[] };
     isDrawing: boolean;
     canEdit: boolean;
     peerCanEditRef: MutableRefObject<Record<string, boolean>>;
@@ -15,11 +16,9 @@ type PropType = {
     setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
 }
 
-export const useWebRTC = ({ currentElement, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }: PropType) => {
+export const useWebRTC = ({ currentElement, committed: { elements, connections }, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections }: PropType) => {
 
     const {
-        elements,
-        connections,
         dataChannelsRef,
         peerIdRef,
         lastMousePos,

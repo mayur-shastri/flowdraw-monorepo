@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { DrawElement, ElementStyle } from "../../types";
 
@@ -92,6 +92,64 @@ function NumberField({
   );
 }
 
+function LabelField({ value, placeholder, onCommit }: {
+  value: string; placeholder: string; onCommit?: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const commit = () => {
+    if (draft !== undefined && draft !== value) onCommit?.(draft);
+    setDraft(undefined);
+  };
+  return (
+    <input type="text" value={draft ?? value} placeholder={placeholder}
+      onChange={event => setDraft(event.currentTarget.value)} onBlur={commit}
+      onKeyDown={event => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") setDraft(undefined);
+      }}
+      aria-label="Element label"
+      className="fd-focus h-7 w-full rounded-md border border-neutral-200 bg-white px-2 text-xs text-neutral-800 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+    />
+  );
+}
+
+function OpacityField({ value, mixed, onCommit }: {
+  value: number; mixed: boolean; onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<number>();
+  const pending = useRef<number>();
+  const cancel = () => {
+    pending.current = undefined;
+    setDraft(undefined);
+  };
+  const commit = () => {
+    const opacity = pending.current;
+    cancel();
+    if (opacity !== undefined && (mixed || opacity !== value)) onCommit(opacity);
+  };
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <span className="text-[11px] text-neutral-400">Opacity</span>
+      <input type="range" min="0.1" max="1" step="0.1" value={draft ?? value}
+        onChange={event => {
+          const value = event.currentTarget.valueAsNumber;
+          pending.current = value;
+          setDraft(value);
+        }}
+        onPointerUp={commit} onPointerCancel={cancel} onBlur={commit}
+        onKeyDown={event => { if (event.key === "Escape") cancel(); }}
+        onKeyUp={event => {
+          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(event.key)) commit();
+        }}
+        aria-label="Opacity" className="h-1 flex-1"
+      />
+      <span className="w-9 text-right text-[11px] text-neutral-500">
+        {draft === undefined && mixed ? "Mixed" : `${Math.round((draft ?? value) * 100)}%`}
+      </span>
+    </div>
+  );
+}
+
 function Swatches({
   colors,
   active,
@@ -175,14 +233,8 @@ export function Inspector({
       <div className="fd-scroll min-h-0 flex-1 overflow-y-auto pb-3">
         {single && (
           <Section title="Label">
-            <input
-              type="text"
-              value={single.text ?? ""}
-              placeholder={isConnector ? "Connector label" : "Label"}
-              onChange={(e) => onTextChange?.(e.target.value)}
-              aria-label="Element label"
-              className="fd-focus h-7 w-full rounded-md border border-neutral-200 bg-white px-2 text-xs text-neutral-800 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            />
+            <LabelField key={single.id} value={single.text ?? ""}
+              placeholder={isConnector ? "Connector label" : "Label"} onCommit={onTextChange} />
           </Section>
         )}
 
@@ -231,22 +283,9 @@ export function Inspector({
               </button>
             ))}
           </div>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-[11px] text-neutral-400">Opacity</span>
-            <input
-              type="range"
-              min="0.1"
-              max="1"
-              step="0.1"
-              value={opacityValues.size === 1 ? first.style.opacity : 1}
-              onChange={(e) => onStyleChange({ opacity: parseFloat(e.target.value) })}
-              aria-label="Opacity"
-              className="h-1 flex-1"
-            />
-            <span className="w-9 text-right text-[11px] text-neutral-500">
-              {opacityValues.size === 1 ? `${Math.round(first.style.opacity * 100)}%` : "Mixed"}
-            </span>
-          </div>
+          <OpacityField key={selectedElements.map(el => el.id).join(",")}
+            value={opacityValues.size === 1 ? first.style.opacity : 1}
+            mixed={opacityValues.size > 1} onCommit={opacity => onStyleChange({ opacity })} />
         </Section>
 
         {single && !isConnector && (
