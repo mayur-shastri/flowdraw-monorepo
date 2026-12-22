@@ -23,6 +23,8 @@ export interface ComponentDefinition {
   aliases?: readonly string[];
   category: IconCategory;
   description?: string;
+  /** Optional stable identity shared by an older artwork variant. */
+  technologyId?: string;
   capabilities?: readonly string[];
   properties?: Readonly<Record<string, { type: "string" | "number" | "boolean"; required?: boolean }>>;
   artwork?: { file: string; mode?: "fill" | "stroke" | "original"; brandColor?: string };
@@ -65,8 +67,8 @@ export const componentDefinitions: readonly ComponentDefinition[] = [
   { id: "elasticsearch", name: "Elasticsearch", aliases: ["elastic", "search"], category: "database", artwork: { file: "elasticsearch", brandColor: "#005571" } },
   { id: "cassandra", name: "Cassandra", aliases: ["apache cassandra", "nosql"], category: "database", artwork: { file: "apachecassandra", brandColor: "#1287B1" } },
   { id: "sqlite", name: "SQLite", aliases: ["sqlite", "embedded db"], category: "database", artwork: { file: "sqlite", brandColor: "#003B57" } },
-  { id: "s3", name: "S3", aliases: ["amazon s3", "object storage", "bucket"], category: "database", artwork: { file: "s3", mode: "stroke" } },
-  { id: "dynamodb", name: "DynamoDB", aliases: ["amazon dynamodb", "dynamo", "nosql"], category: "database", artwork: { file: "dynamodb", mode: "stroke" } },
+  { id: "s3", technologyId: "aws-s3", name: "S3", aliases: ["amazon s3", "object storage", "bucket"], category: "database", artwork: { file: "s3", mode: "stroke" } },
+  { id: "dynamodb", technologyId: "aws-dynamodb", name: "DynamoDB", aliases: ["amazon dynamodb", "dynamo", "nosql"], category: "database", artwork: { file: "dynamodb", mode: "stroke" } },
 
   // Infrastructure
   { id: "docker", name: "Docker", aliases: ["container"], category: "infrastructure", artwork: { file: "docker", brandColor: "#2496ED" } },
@@ -87,8 +89,8 @@ export const componentDefinitions: readonly ComponentDefinition[] = [
   { id: "kafka", name: "Kafka", aliases: ["apache kafka", "streaming", "event log"], category: "messaging", artwork: { file: "apachekafka", brandColor: "#231F20" } },
   { id: "rabbitmq", name: "RabbitMQ", aliases: ["rabbit", "amqp", "queue"], category: "messaging", artwork: { file: "rabbitmq", brandColor: "#FF6600" } },
   { id: "pubsub", name: "Pub/Sub", aliases: ["google pubsub", "google cloud pub/sub", "topic"], category: "messaging", artwork: { file: "googlepubsub", brandColor: "#4285F4" } },
-  { id: "sqs", name: "SQS", aliases: ["amazon sqs", "queue", "simple queue"], category: "messaging", artwork: { file: "sqs", mode: "stroke" } },
-  { id: "sns", name: "SNS", aliases: ["amazon sns", "notification", "fan-out", "fanout"], category: "messaging", artwork: { file: "sns", mode: "stroke" } },
+  { id: "sqs", technologyId: "aws-sqs", name: "SQS", aliases: ["amazon sqs", "queue", "simple queue"], category: "messaging", artwork: { file: "sqs", mode: "stroke" } },
+  { id: "sns", technologyId: "aws-sns", name: "SNS", aliases: ["amazon sns", "notification", "fan-out", "fanout"], category: "messaging", artwork: { file: "sns", mode: "stroke" } },
   { id: "event-bus", name: "Event bus", aliases: ["eventbridge", "bus", "events"], category: "messaging", artwork: { file: "event-bus", mode: "stroke" } },
 
   // Languages & frameworks
@@ -132,6 +134,12 @@ export function createComponentCatalog(definitions: readonly ComponentDefinition
       throw new Error("Invalid or duplicate component ID: " + definition.id);
     }
     entries.set(definition.id, definition);
+  }
+  for (const definition of entries.values()) {
+    const canonical = definition.technologyId;
+    if (canonical && (canonical === definition.id || !entries.has(canonical) || entries.get(canonical)?.technologyId)) {
+      throw new Error("Invalid canonical technology for component: " + definition.id);
+    }
   }
   return {
     get: (id: string) => entries.get(id),

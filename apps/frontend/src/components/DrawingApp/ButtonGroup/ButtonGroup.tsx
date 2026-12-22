@@ -250,7 +250,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <UserPlus className="h-4 w-4" />
-            Invite collaboratorsâ€¦
+            Invite collaborators…
           </button>
 
           <button
@@ -315,7 +315,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <FileUp className="h-4 w-4" />
-            Import JSONâ€¦
+            Import JSON…
           </button>
 
           <input
@@ -421,7 +421,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
                 disabled={saving || !newTitle.trim()}
                 onClick={() => void doSave()}
               >
-                {saving ? "Savingâ€¦" : "Save"}
+                {saving ? "Saving…" : "Save"}
               </GradientButton>
             </div>
           </div>

@@ -1,8 +1,9 @@
 # FlowDraw repository instructions
 
 - Use Node 22 and the root version of pnpm. Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, and `pnpm test` from the workspace root.
-- Keep browser rendering and React state in the frontend. Use `@flowdraw/core` for portable contracts and, starting with Phase 2B, validated diagram operations. Keep database, framework, and network concerns out of the shared domain.
+- Keep browser rendering and React state in the frontend. Use `@flowdraw/core` for portable contracts and its `@flowdraw/core/diagram` entry for validated diagram operations. Keep database, framework, and network concerns out of the shared domain.
 - Treat neighboring legacy repositories as read-only references. Preserve existing worktree edits and stage only files belonging to the task. Keep local commits independently reviewable.
+- Register new technologies in the shared component catalog and keep their stable IDs. Keep artwork and rendering in the frontend.
 - Keep existing diagram JSON readable. Validate new writes at the server boundary. Test permissions and meaningful state transitions. Keep TypeScript strict.
 - Keep explicit Save as the PostgreSQL persistence boundary. Socket.IO and Redis-backed authoritative live editing are planned for Phase 2C.
 - Keep credentials outside source, build contexts, logs and command output. Public frontend configuration is embedded at build time. The retired Gemini app must start without a provider key.

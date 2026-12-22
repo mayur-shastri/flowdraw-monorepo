@@ -190,3 +190,51 @@ export function preservesUnsupportedRecords(
     return equalJson(stored, connectionsById.get(stored.id));
   }));
 }
+
+/** Validate authored values before the tolerant decoder substitutes defaults. */
+export function validateSnapshotFields(
+  storedElements: unknown, storedConnections: unknown,
+  elements: readonly JsonObject[], connections: readonly JsonObject[],
+): DiagramIssue[] {
+  const issues: DiagramIssue[] = [];
+  const number = (value: Json) => typeof value === "number" && Number.isFinite(value);
+  const nonnegative = (value: Json) => typeof value === "number" && value >= 0;
+  function check(
+    entries: readonly JsonObject[], stored: unknown, prefix: string,
+    fields: Record<string, (value: Json) => boolean>,
+  ) {
+    const prior = new Map(Array.isArray(stored) ? stored.map(value => [record(value).id, record(value)]) : []);
+    for (const entry of entries) {
+      if (prefix === "elements" && (typeof entry.type !== "string" || !isSupportedPrimitive(entry.type))) continue;
+      for (const [key, valid] of Object.entries(fields)) {
+        const value = entry[key];
+        if (value === undefined || valid(value) || equalJson(value, prior.get(entry.id)?.[key])) continue;
+        issues.push({ code: "invalid-field", path: prefix + "." + key, entityId: String(entry.id),
+          message: "Invalid " + key + " on " + String(entry.id) + "." });
+      }
+    }
+  }
+  check(elements, storedElements, "elements", {
+    x: number, y: number, angle: number, width: nonnegative, height: nonnegative,
+    startPoint: point, endPoint: point,
+    waypoints: value => Array.isArray(value) && value.every(point),
+    children: value => Array.isArray(value) && value.every(item => typeof item === "string"),
+    componentId: value => typeof value === "string" && value.length > 0,
+    properties: jsonObject,
+    semantic: value => jsonObject(value) &&
+      (value.responsibility === undefined || typeof value.responsibility === "string") &&
+      (value.metadata === undefined || jsonObject(value.metadata)),
+  });
+  check(connections, storedConnections, "connections", {
+    startElementId: value => value === null || typeof value === "string",
+    endElementId: value => value === null || typeof value === "string",
+    startAngle: value => value === null || number(value),
+    endAngle: value => value === null || number(value),
+    semantic: value => jsonObject(value) &&
+      (value.kind === undefined || typeof value.kind === "string") &&
+      (value.direction === undefined || value.direction === "forward" ||
+        value.direction === "bidirectional" || value.direction === "undirected") &&
+      (value.metadata === undefined || jsonObject(value.metadata)),
+  });
+  return issues;
+}

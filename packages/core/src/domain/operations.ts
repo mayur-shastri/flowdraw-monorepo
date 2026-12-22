@@ -119,7 +119,7 @@ function reject(code: string, path: string, message: string, entityId?: string):
   throw new Rejection(code, path, message, entityId);
 }
 
-const baseElement = { angle: 0, isSelected: false, isDeleted: false, version: 0, versionNonce: 0, connectionIds: [] };
+const baseElement = { angle: 0, isSelected: false, isDeleted: false, version: 0, versionNonce: 0 };
 
 function findElement(document: DiagramDocument, id: string): DrawElement {
   const element = document.elements.find(element => element.id === id && !element.isDeleted);
@@ -225,7 +225,7 @@ function execute(document: DiagramDocument, op: DiagramOperation, catalog: Compo
       const definition = catalog.get(c.technology);
       if (!definition) reject("unknown-technology", "technology", "Technology is absent from this catalog.", c.technology);
       const bounds = { x: 0, y: 0, width: 104, height: 124 };
-      const element: DrawElement = { ...baseElement, ...bounds, ...placed(document, c.placement, bounds, true),
+      const element: DrawElement = { ...baseElement, connectionIds: [], ...bounds, ...placed(document, c.placement, bounds, true),
         id: c.id, type: "icon", icon: c.technology, text: c.name ?? definition.name, properties: c.properties,
         style: { ...defaultStyle, strokeColor: definition.artwork?.brandColor ?? "#334155" } };
       return { ...document, elements: [...document.elements, element] };
@@ -293,7 +293,7 @@ function execute(document: DiagramDocument, op: DiagramOperation, catalog: Compo
       if (op.id === op.arrowId) reject("id-in-use", "arrowId", "Arrow and connection IDs must differ.", op.id);
       const start = target(document, op.start, target(document, op.end).point), end = target(document, op.end, start.point);
       const a = start.point, b = end.point;
-      const arrow: ArrowElement = { ...baseElement, type: "arrow", id: op.arrowId, connectionId: op.id,
+      const arrow: ArrowElement = { ...baseElement, connectionIds: [], type: "arrow", id: op.arrowId, connectionId: op.id,
         style: { ...defaultStyle }, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
         width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), startPoint: a, endPoint: b,
         startSide: null, endSide: null, direction: a.x <= b.x ? "right" : "left" };

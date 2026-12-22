@@ -1,6 +1,5 @@
-import { normalizeConnection, normalizeElement } from "./legacyNormalize";
+import { decodeDiagram } from "@flowdraw/core/diagram";
 import { supabase } from "./supabaseClient";
-import type { Connection, DrawElement } from "../types";
 
 export const diagramRequestTimeout = 8_000;
 
@@ -31,8 +30,6 @@ export function readDiagramArrays(elements: unknown, connections: unknown) {
     if ((elements != null && !Array.isArray(elements)) || (connections != null && !Array.isArray(connections))) {
         throw new Error("Unexpected diagram payload");
     }
-    return {
-        elements: (elements ?? []).map(normalizeElement).filter((element): element is DrawElement => element !== null),
-        connections: (connections ?? []).map(normalizeConnection).filter((connection): connection is Connection => connection !== null),
-    };
+    const { document, diagnostics } = decodeDiagram({ elements, connections });
+    return { elements: [...document.elements], connections: [...document.connections], diagnostics };
 }

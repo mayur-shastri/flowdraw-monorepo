@@ -57,13 +57,13 @@ function buildIcon(input: ComponentDefinition): TechIconDef {
     name: input.name,
     aliases: [...(input.aliases ?? [])],
     category: input.category,
-    svg: raw(input.artwork?.file ?? input.id),
-    mode: input.artwork?.mode ?? "fill",
+    svg: raw(input.artwork?.file ?? "deploy-box"),
+    mode: input.artwork ? input.artwork.mode ?? "fill" : "stroke",
     brandColor: input.artwork?.brandColor ?? "#334155",
   };
 }
 
-export const TECH_ICONS: TechIconDef[] = componentDefinitions.filter(def => def.artwork).map(buildIcon);
+export const TECH_ICONS: TechIconDef[] = componentDefinitions.map(buildIcon);
 
 const byId = new Map<string, TechIconDef>(TECH_ICONS.map((d) => [d.id, d]));
 

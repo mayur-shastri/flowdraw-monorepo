@@ -123,16 +123,16 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
         ));
       const routing = arrow.routing ?? 'orthogonal';
       items.push(
-        { label: `Routing: Elbow${routing === 'orthogonal' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'orthogonal' }) },
-        { label: `Routing: Straight${routing === 'straight' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'straight' }) },
-        { label: `Routing: Curved${routing === 'curved' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'curved' }) },
+        { label: `Routing: Elbow${routing === 'orthogonal' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'orthogonal' }) },
+        { label: `Routing: Straight${routing === 'straight' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'straight' }) },
+        { label: `Routing: Curved${routing === 'curved' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'curved' }) },
         MENU_DIVIDER,
       );
       const lineStyle = arrow.lineStyle ?? 'solid';
       items.push(
-        { label: `Line: Solid${lineStyle === 'solid' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'solid' }) },
-        { label: `Line: Dashed${lineStyle === 'dashed' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'dashed' }) },
-        { label: `Line: Dotted${lineStyle === 'dotted' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'dotted' }) },
+        { label: `Line: Solid${lineStyle === 'solid' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'solid' }) },
+        { label: `Line: Dashed${lineStyle === 'dashed' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'dashed' }) },
+        { label: `Line: Dotted${lineStyle === 'dotted' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'dotted' }) },
         {
           label: `${arrow.startArrow ? 'Remove' : 'Add'} start arrowhead`,
           action: () => setArrow({ startArrow: !arrow.startArrow }),
@@ -159,7 +159,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
         action: () => applyOperations([{ kind: "elements.distribute", ids, mode: "vertical" }]),
       });
       items.push({
-        label: 'Wrap in containerÃ¢â‚¬Â¦',
+        label: 'Wrap in container…',
         action: () => {
           const frameId = generateId();
           if (applyOperations([{ kind: "frame.group", id: frameId, name: "Container", memberIds: ids }])) {

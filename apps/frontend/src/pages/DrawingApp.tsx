@@ -465,7 +465,7 @@ function DrawingApp() {
                 if (!data || !["OWNER", "EDIT", "VIEW"].includes(data.accessLevel)) {
                     throw new Error("Unexpected diagram payload");
                 }
-                const { elements, connections } = readDiagramArrays(data.elements, data.connections);
+                const { elements, connections, diagnostics: decodeIssues } = readDiagramArrays(data.elements, data.connections);
 
                 setElements((prev: DrawElement[]): DrawElement[] => {
                     const mergedElements = mergeElements(data.accessLevel === "VIEW" ? [] : prev, elements, currentDiagramId);
@@ -477,6 +477,9 @@ function DrawingApp() {
                     return mergedConnections;
                 });
 
+                if (decodeIssues.length) {
+                    toast.warning("Some saved records could not be displayed. Saving cannot remove them.");
+                }
                 const diagnostics = validateDocument({ schemaVersion: 1, title: data.title ?? "", elements, connections });
                 if (diagnostics.some(issue => ["multiple-parents", "containment-cycle", "invalid-member"].includes(issue.code))) {
                     toast.warning("This diagram contains legacy frame memberships. They were preserved.");
@@ -681,7 +684,7 @@ function DrawingApp() {
                                         onClick={() => setLayout(prev => ({ ...prev, activePanel: null }))}
                                         className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                                     >
-                                        Ãƒâ€”
+                                        ×
                                     </button>
                                 </div>
                                 {layout.activePanel === "layers" && (

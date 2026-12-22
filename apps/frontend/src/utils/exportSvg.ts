@@ -6,7 +6,7 @@ import { iconGlyphBox } from "../hooks/useRender/renderIcon";
 
 /**
  * Standalone SVG export for documentation and presentations. Pure string
- * building â€” no canvas, no DOM â€” so fixtures and tests can verify output
+ * building — no canvas, no DOM — so fixtures and tests can verify output
  * headlessly. Mirrors the canvas renderers (same paths, anchors, labels).
  */
 

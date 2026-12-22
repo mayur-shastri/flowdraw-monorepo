@@ -1,9 +1,11 @@
-﻿import { componentCatalog, type ComponentCatalog } from "./catalog.js";
+import { componentCatalog, type ComponentCatalog } from "./catalog.js";
 import { jsonObject, type DiagramIssue } from "./codec.js";
 import type { DiagramDocument, DrawElement } from "./model.js";
 
-export const technologyOf = (element: DrawElement) =>
-  element.componentId ?? (element.type === "icon" ? element.icon || undefined : undefined);
+export function technologyOf(element: DrawElement, catalog: ComponentCatalog = componentCatalog) {
+  const identity = element.componentId ?? (element.type === "icon" ? element.icon || undefined : undefined);
+  return identity ? catalog.get(identity)?.technologyId ?? identity : undefined;
+}
 
 export function validateDocument(document: DiagramDocument, catalog: ComponentCatalog = componentCatalog): DiagramIssue[] {
   const issues: DiagramIssue[] = [];
@@ -26,7 +28,7 @@ export function validateDocument(document: DiagramDocument, catalog: ComponentCa
       element.width < 0 || element.height < 0) {
       add("geometry", element.id, "bounds", "Geometry must be finite with nonnegative dimensions.");
     }
-    const technology = technologyOf(element);
+    const technology = technologyOf(element, catalog);
     const definition = technology ? catalog.get(technology) : undefined;
     for (const [key, field] of Object.entries(definition?.properties ?? {})) {
       const value = element.properties?.[key];

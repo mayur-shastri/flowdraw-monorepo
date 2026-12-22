@@ -1,3 +1,17 @@
+# Phase 2B handoff
+
+The dedicated branch `phase-2b/shared-diagram-domain` starts at `5b97f74`,
+the integrated Phase 2A.1 product foundation. The shared package now owns
+the diagram model, compatible codecs, component catalog, validated batches
+and derived inspection. PostgreSQL still stores the existing JSON arrays
+on explicit Save. The browser continues to use the existing WebRTC transport.
+
+See [Phase 2B](docs/PHASE-2B.md) for boundaries, fixtures, and the review
+and rollout gates. Work on authoritative collaboration and the agent remains
+pending separate approval. Main deploys automatically after CI.
+
+---
+
 # Phase 2A handoff
 
 The production branch was pushed through `d9c0701` with saved drawing reload and invitation fixes. Phase 2A.1 work is on `phase-2a1/product-foundation`. See [the product foundation handoff](docs/PHASE-2A1.md) for implementation, the hosted authentication release gate and additive migration ordering.

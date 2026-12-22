@@ -130,6 +130,32 @@ test("only owner and editor saves report success with the written snapshot", asy
     failWrite = false;
 });
 
+test("legacy snapshots reject new dangling references and protect opaque records", async () => {
+    const future = { id: "future", type: "future-widget", payload: { keep: "exactly" } };
+    stored.elements = [future];
+    try {
+        const omitted = await request("/diagrams/diagram/update", "owner", "PATCH", body);
+        assert.equal(omitted.status, 409);
+        const saved = await request("/diagrams/diagram/update", "editor", "PATCH", {
+            ...body, updatedElements: [...body.updatedElements, future],
+        });
+        assert.equal(saved.status, 200);
+        assert.deepEqual(saved.body.updatedDiagram.elements[1], future);
+        const invalid = await request("/diagrams/diagram/update", "owner", "PATCH", {
+            ...body, updatedElements: [future, ...body.updatedElements, { id: "f", type: "frame", children: ["missing"] }],
+        });
+        assert.equal(invalid.status, 422);
+        assert.match(invalid.body.error, /missing/);
+        const invalidGeometry = await request("/diagrams/diagram/update", "owner", "PATCH", {
+            ...body, updatedElements: [future, { id: "bad-geometry", type: "rectangle", width: "large" }],
+        });
+        assert.equal(invalidGeometry.status, 422);
+        assert.match(invalidGeometry.body.error, /width/);
+    } finally {
+        stored.elements = [];
+    }
+});
+
 test("invitation creation awaits ownership and only the recipient can accept", async () => {
     const invite = { diagramId: "diagram", email: "test@example.com", access: "VIEW" };
     for (const [user, code] of [["owner", 201], ["editor", 403], ["viewer", 403], ["stranger", 404], [null, 401]]) {

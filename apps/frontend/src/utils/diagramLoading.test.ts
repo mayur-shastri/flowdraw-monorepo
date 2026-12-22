@@ -15,7 +15,7 @@ it("finishes a stalled session check with a timeout", async () => {
 });
 
 it("accepts legacy null collections and repairs malformed drawing geometry", () => {
-    expect(readDiagramArrays(null, null)).toEqual({ elements: [], connections: [] });
+    expect(readDiagramArrays(null, null)).toEqual({ elements: [], connections: [], diagnostics: [] });
     const result = readDiagramArrays([
         { id: "stroke", type: "freedraw", points: [null, { x: 3, y: 4 }, { x: "bad", y: 0 }] },
         { id: "line", type: "line", x: 10, y: 20, width: 30, height: 40, startPoint: null },

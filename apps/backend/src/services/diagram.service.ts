@@ -1,7 +1,7 @@
 import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import prisma from "../utils/prismaClient";
 import { CustomError } from "../utils/CustomError";
-import { decodeDiagram, introducedIssues, preservesUnsupportedRecords, type DiagramAccess, type JsonObject } from "@flowdraw/core";
+import { decodeDiagram, introducedIssues, preservesUnsupportedRecords, validateSnapshotFields, type DiagramAccess, type JsonObject } from "@flowdraw/core";
 
 async function findAccessibleDiagram(userId: string, diagramId: string) {
     const result = await prisma.diagram.findFirst({
@@ -112,7 +112,11 @@ class DiagramService {
         }
         const before = decodeDiagram(stored).document;
         const candidate = decodeDiagram({ title, elements, connections });
-        const issues = [...candidate.diagnostics, ...introducedIssues(before, candidate.document)];
+        const issues = [
+            ...validateSnapshotFields(stored.elements, stored.connections, elements, connections),
+            ...candidate.diagnostics,
+            ...introducedIssues(before, candidate.document),
+        ];
         if (issues.length) throw new CustomError(issues[0].message, 422);
         const [diagram] = await prisma.diagram.updateManyAndReturn({
             where: {
