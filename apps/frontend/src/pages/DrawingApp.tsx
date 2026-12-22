@@ -1,3 +1,4 @@
+import { applyBatch, validateDocument, type DiagramOperation, type AlignMode, type DistributeMode } from "@flowdraw/core/diagram";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ElementType, ArrowPoint, DrawElement, Connection, Point, ElementStyle } from "../types";
 import { useElementOperations } from "../hooks/useElementOperations";
@@ -41,7 +42,7 @@ import axios from "axios";
 import Loading from "./Loading";
 import { mergeElements } from "../webrtc/mergeElements";
 import { mergeConnections } from "../webrtc/mergeConnections";
-import { alignElements, distributeElements, moveWithFrames } from "../utils/diagramOps";
+import { moveWithFrames } from "../utils/diagramOps";
 
 // TODO:
 // 1. Add support for UML Diagrams
@@ -128,6 +129,22 @@ function DrawingApp() {
         style: ElementStyle;
     } | null>(null);
 
+    const applyOperations = useCallback((operations: DiagramOperation[]) => {
+        const result = applyBatch({ schemaVersion: 1, title: diagramTitle ?? "", elements, connections }, operations);
+        if (!result.ok) {
+            toast.error(result.errors[0].message);
+            return false;
+        }
+        beginGesture();
+        try {
+            if (result.changes.elementIds.length) setElementsWithUndo(() => [...result.document.elements]);
+            if (result.changes.connectionIds.length) setConnectionsWithUndo(() => [...result.document.connections]);
+        } finally {
+            endGesture();
+        }
+        return true;
+    }, [beginGesture, connections, diagramTitle, elements, endGesture, setConnectionsWithUndo, setElementsWithUndo]);
+
     const {
         selectedElements,
         deleteSelectedElements,
@@ -135,6 +152,7 @@ function DrawingApp() {
         updateStyle,
     } = useElementOperations({
         elements,
+        applyOperations,
         setElementsWithUndo,
         selectedElementIds,
         setSelectedElementIds,
@@ -310,13 +328,13 @@ function DrawingApp() {
         ));
     }, [selectedElementIds, setElementsWithUndo]);
 
-    const alignSelection = useCallback((mode: 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom') => {
-        setElementsWithUndo(prev => alignElements(prev, selectedElementIds, mode));
-    }, [selectedElementIds, setElementsWithUndo]);
+    const alignSelection = useCallback((mode: AlignMode) => {
+        applyOperations([{ kind: "elements.align", ids: selectedElementIds, mode }]);
+    }, [applyOperations, selectedElementIds]);
 
-    const distributeSelection = useCallback((mode: 'horizontal' | 'vertical') => {
-        setElementsWithUndo(prev => distributeElements(prev, selectedElementIds, mode));
-    }, [selectedElementIds, setElementsWithUndo]);
+    const distributeSelection = useCallback((mode: DistributeMode) => {
+        applyOperations([{ kind: "elements.distribute", ids: selectedElementIds, mode }]);
+    }, [applyOperations, selectedElementIds]);
 
     const handleWheel = useCallback((e: WheelEvent) => {
         // Shell chrome (panels, header, dialogs, inputs) scrolls natively;
@@ -459,6 +477,10 @@ function DrawingApp() {
                     return mergedConnections;
                 });
 
+                const diagnostics = validateDocument({ schemaVersion: 1, title: data.title ?? "", elements, connections });
+                if (diagnostics.some(issue => ["multiple-parents", "containment-cycle", "invalid-member"].includes(issue.code))) {
+                    toast.warning("This diagram contains legacy frame memberships. They were preserved.");
+                }
                 setAccessLevel(data.accessLevel);
                 setDiagramTitle(typeof data.title === "string" ? data.title : null);
             } catch (error) {
@@ -564,6 +586,7 @@ function DrawingApp() {
                 value={{
                     elements,
                     setElements: setElementsWithUndo,
+                    applyOperations,
                     beginGesture,
                     endGesture,
                     cancelGesture,
@@ -658,7 +681,7 @@ function DrawingApp() {
                                         onClick={() => setLayout(prev => ({ ...prev, activePanel: null }))}
                                         className="fd-focus flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                                     >
-                                        ×
+                                        Ãƒâ€”
                                     </button>
                                 </div>
                                 {layout.activePanel === "layers" && (

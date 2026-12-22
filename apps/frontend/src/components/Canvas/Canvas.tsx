@@ -1,3 +1,4 @@
+import { deleteSelectionOperations } from "@flowdraw/core/diagram";
 import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { ArrowElement, DrawElement, ElementType, IconElement, LineElement, Point, ResizeDirection, TextElement } from '../../types';
 import { calculateClosestBoundaryPoint, generateId } from '../../utils/helpers';
@@ -29,13 +30,10 @@ import { getConnectedArrowEndPoints } from '../../utils/geometry';
 import { computeArrowPath } from '../../hooks/useRender/renderArrow';
 import { nearestPathSegment } from '../../utils/connectionEdit';
 import {
-  alignElements,
   bboxUnion,
   bringForward,
-  distributeElements,
   duplicateElements,
   sendBackward,
-  wrapInFrame,
 } from '../../utils/diagramOps';
 import ContextMenu, { MENU_DIVIDER, type ContextMenuItem } from '../ContextMenu';
 
@@ -53,6 +51,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
   const {
     elements,
     setElements,
+    applyOperations,
     beginGesture,
     endGesture,
     cancelGesture,
@@ -124,16 +123,16 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
         ));
       const routing = arrow.routing ?? 'orthogonal';
       items.push(
-        { label: `Routing: Elbow${routing === 'orthogonal' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'orthogonal' }) },
-        { label: `Routing: Straight${routing === 'straight' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'straight' }) },
-        { label: `Routing: Curved${routing === 'curved' ? ' ✓' : ''}`, action: () => setArrow({ routing: 'curved' }) },
+        { label: `Routing: Elbow${routing === 'orthogonal' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'orthogonal' }) },
+        { label: `Routing: Straight${routing === 'straight' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'straight' }) },
+        { label: `Routing: Curved${routing === 'curved' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ routing: 'curved' }) },
         MENU_DIVIDER,
       );
       const lineStyle = arrow.lineStyle ?? 'solid';
       items.push(
-        { label: `Line: Solid${lineStyle === 'solid' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'solid' }) },
-        { label: `Line: Dashed${lineStyle === 'dashed' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'dashed' }) },
-        { label: `Line: Dotted${lineStyle === 'dotted' ? ' ✓' : ''}`, action: () => setArrow({ lineStyle: 'dotted' }) },
+        { label: `Line: Solid${lineStyle === 'solid' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'solid' }) },
+        { label: `Line: Dashed${lineStyle === 'dashed' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'dashed' }) },
+        { label: `Line: Dotted${lineStyle === 'dotted' ? ' Ã¢Å“â€œ' : ''}`, action: () => setArrow({ lineStyle: 'dotted' }) },
         {
           label: `${arrow.startArrow ? 'Remove' : 'Add'} start arrowhead`,
           action: () => setArrow({ startArrow: !arrow.startArrow }),
@@ -146,25 +145,26 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       (['left', 'center-x', 'right', 'top', 'center-y', 'bottom'] as const).forEach(mode => {
         items.push({
           label: `Align ${mode}`,
-          action: () => setElements(prev => alignElements(prev, ids, mode)),
+          action: () => applyOperations([{ kind: "elements.align", ids, mode }]),
         });
       });
       items.push({
         label: 'Distribute horizontally',
         disabled: live.length < 3,
-        action: () => setElements(prev => distributeElements(prev, ids, 'horizontal')),
+        action: () => applyOperations([{ kind: "elements.distribute", ids, mode: "horizontal" }]),
       });
       items.push({
         label: 'Distribute vertically',
         disabled: live.length < 3,
-        action: () => setElements(prev => distributeElements(prev, ids, 'vertical')),
+        action: () => applyOperations([{ kind: "elements.distribute", ids, mode: "vertical" }]),
       });
       items.push({
-        label: 'Wrap in container…',
+        label: 'Wrap in containerÃ¢â‚¬Â¦',
         action: () => {
-          const { elements: next, frameId } = wrapInFrame(elements, ids, 'Container', generateId);
-          setElements(() => next);
-          if (frameId) setSelectedElementIds([frameId]);
+          const frameId = generateId();
+          if (applyOperations([{ kind: "frame.group", id: frameId, name: "Container", memberIds: ids }])) {
+            setSelectedElementIds([frameId]);
+          }
         },
       });
       items.push(MENU_DIVIDER);
@@ -196,23 +196,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       hint: 'Del',
       danger: true,
       action: () => {
-        setElements(prev => prev.map(el => {
-          if (ids.includes(el.id)) return { ...el, isDeleted: true, isSelected: false };
-          if (el.type === 'frame') {
-            const kept = el.children.filter(child => !ids.includes(child));
-            if (kept.length !== el.children.length) return { ...el, children: kept };
-          }
-          return el;
-        }));
-        setConnections(prev => prev.map(c => {
-          const startGone = c.startElementId ? ids.includes(c.startElementId) : false;
-          const endGone = c.endElementId ? ids.includes(c.endElementId) : false;
-          if (startGone && endGone) return { ...c, isDeleted: true };
-          const next = { ...c };
-          if (startGone) { next.startElementId = undefined; next.startAngle = undefined; }
-          if (endGone) { next.endElementId = undefined; next.endAngle = undefined; }
-          return next;
-        }));
+        if (!applyOperations(deleteSelectionOperations({ elements, connections }, ids))) return;
         setSelectedElementIds([]);
       },
     });
@@ -972,7 +956,11 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
 
     if (tool === 'eraser' && isDrawing) {
       // Remove elements marked for deletion (including freedraw)
-      setElements(prevElements => prevElements.filter(el => !el.isMarkedForDeletion));
+      const ids = elements.filter(el => el.isMarkedForDeletion && !el.isDeleted).map(el => el.id);
+      const operations = deleteSelectionOperations({ elements, connections }, ids);
+      if (operations.length && !applyOperations(operations)) {
+        setElements(previous => previous.map(el => el.isMarkedForDeletion ? { ...el, isMarkedForDeletion: false } : el));
+      }
       setIsDrawing(false);
       return;
     }

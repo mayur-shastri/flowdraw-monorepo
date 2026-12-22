@@ -1,3 +1,4 @@
+import { deleteSelectionOperations, type DiagramOperation } from "@flowdraw/core/diagram";
 import { useCallback } from 'react';
 import { Connection, DrawElement, ElementStyle } from '../types';
 import { duplicateElements } from '../utils/diagramOps';
@@ -5,6 +6,7 @@ import { generateId } from '../utils/helpers';
 
 interface ElementOperationsProps {
   elements: DrawElement[];
+  applyOperations: (operations: DiagramOperation[]) => boolean;
   setElementsWithUndo: (updater: (prev: DrawElement[]) => DrawElement[]) => void;
   selectedElementIds: string[];
   setSelectedElementIds: React.Dispatch<React.SetStateAction<string[]>>;
@@ -14,7 +16,7 @@ interface ElementOperationsProps {
 
 export const useElementOperations = ({
   elements,
-  // setElements,
+  applyOperations,
   setElementsWithUndo,
   selectedElementIds,
   setSelectedElementIds,
@@ -28,45 +30,9 @@ export const useElementOperations = ({
   // Delete selected elements and their connections. Frames keep their members
   // (only the boundary is removed); surviving frames drop dangling children.
   const deleteSelectedElements = useCallback(() => {
-    if (selectedElementIds.length === 0) return;
-
-    const selectedIdSet = new Set(selectedElementIds);
-
-    setElementsWithUndo(prev =>
-      prev.map(el => {
-        if (selectedIdSet.has(el.id)) {
-          return { ...el, isDeleted: true, isSelected : false };
-        }
-        if (el.type === 'frame') {
-          const kept = el.children.filter(child => !selectedIdSet.has(child));
-          if (kept.length !== el.children.length) {
-            return { ...el, children: kept };
-          }
-        }
-        return el;
-      })
-    );
-
-    // Handle connections based on deleted elements
-    setConnectionsWithUndo(prev =>
-      prev.map(conn => {
-        const startDeleted = selectedIdSet.has(conn.startElementId || '');
-        const endDeleted = selectedIdSet.has(conn.endElementId || '');
-
-        if (startDeleted && endDeleted) {
-          return { ...conn, isDeleted: true };
-        }
-
-        const updatedConn = { ...conn };
-        if (startDeleted) updatedConn.startElementId = undefined;
-        if (endDeleted) updatedConn.endElementId = undefined;
-
-        return updatedConn;
-      })
-    );
-
-    setSelectedElementIds([]);
-  }, [selectedElementIds, setElementsWithUndo, setConnectionsWithUndo, setSelectedElementIds]);
+    const operations = deleteSelectionOperations({ elements, connections }, selectedElementIds);
+    if (operations.length && applyOperations(operations)) setSelectedElementIds([]);
+  }, [applyOperations, connections, elements, selectedElementIds, setSelectedElementIds]);
 
 
   // Update style of selected elements

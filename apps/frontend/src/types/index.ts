@@ -1,3 +1,4 @@
+import type { DiagramOperation } from "@flowdraw/core/diagram";
 import type { Point, ElementType as DomainType, DrawElement as DomainElement } from "@flowdraw/core/diagram";
 import type { ElementBase, TextElement, Connection } from "@flowdraw/core/diagram";
 export type { Point, ElementStyle, ElementBase, FreedrawElement, RectangleElement, EllipseElement, ArrowElement, LineElement, DiamondElement, RhombusElement, TextElement, IconElement, FrameElement, OpaqueElement, Connection } from "@flowdraw/core/diagram";
@@ -16,6 +17,7 @@ export type ResizeHandle = 'top-left' | 'top' | 'top-right' | 'left' | 'right' |
 export interface CanvasProps {
   elements: DrawElement[];
   setElements: (updater: (prev: DrawElement[]) => DrawElement[]) => void;
+  applyOperations: (operations: DiagramOperation[]) => boolean;
   beginGesture: () => void;
   endGesture: () => void;
   cancelGesture: () => void;

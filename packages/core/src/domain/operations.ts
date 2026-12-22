@@ -1,0 +1,401 @@
+import { componentCatalog, type ComponentCatalog } from "./catalog.js";
+import { equalJson, isJson, jsonObject, type DiagramIssue } from "./codec.js";
+import { defaultStyle, type ArrowElement, type Connection, type DiagramDocument, type DrawElement,
+  type EntitySemantics, type JsonObject, type Point, type RelationshipSemantics } from "./model.js";
+import { alignElements, bboxOf, distributeElements, moveWithFrames, wrapInFrame,
+  type AlignMode, type Box, type DistributeMode } from "./diagramOps.js";
+import { resolveAnchor } from "./anchors.js";
+import { applyShapePatches, reassignEndpoint } from "./connectionEdit.js";
+import { introducedIssues } from "./validation.js";
+
+type Placement =
+  | { kind: "absolute"; point: Point }
+  | { kind: "relative"; anchorId: string; side: "right" | "left" | "above" | "below"; gap?: number }
+  | { kind: "between"; from: string; to: string };
+
+type End = { elementId: string } | { point: Point };
+interface ComponentInput {
+  id: string;
+  technology: string;
+  name?: string;
+  properties?: JsonObject;
+  placement: Placement;
+}
+export type DiagramOperation =
+  | { kind: "component.create"; component: ComponentInput }
+  | { kind: "component.replaceTechnology"; id: string; technology: string; properties?: JsonObject }
+  | { kind: "component.setProperties"; id: string; properties: JsonObject }
+  | { kind: "element.rename"; id: string; name: string }
+  | { kind: "element.setSemantics"; id: string; semantic: EntitySemantics | null }
+  | { kind: "element.move"; id: string; placement: Placement }
+  | { kind: "element.resize"; id: string; width: number; height: number }
+  | { kind: "element.rotateBy"; id: string; degrees: number }
+  | { kind: "element.scaleBy"; id: string; factor: number }
+  | { kind: "element.matchDimensions"; id: string; referenceId: string }
+  | { kind: "element.delete"; id: string; relationships: "detach" | "cascade" | "reject" }
+  | { kind: "connection.create"; id: string; arrowId: string; start: End; end: End; semantic?: RelationshipSemantics }
+  | { kind: "connection.reconnect"; id: string; end: "start" | "end"; target: End }
+  | { kind: "connection.remove"; id: string }
+  | { kind: "connection.setSemantics"; id: string; semantic: RelationshipSemantics | null }
+  | { kind: "frame.setMembers"; id: string; memberIds: readonly string[] }
+  | { kind: "frame.group"; id: string; name: string; memberIds: readonly string[] }
+  | { kind: "elements.align"; ids: readonly string[]; mode: AlignMode }
+  | { kind: "elements.distribute"; ids: readonly string[]; mode: DistributeMode };
+
+export interface ChangeSet {
+  elementIds: string[];
+  connectionIds: string[];
+}
+export type ApplyResult =
+  | { ok: true; document: DiagramDocument; changes: ChangeSet }
+  | { ok: false; errors: DiagramIssue[] };
+
+const fields = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const id = (value: unknown): value is string => typeof value === "string" && !!value.trim();
+const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const positive = (value: unknown) => number(value) && value > 0;
+const point = (value: unknown) => number(fields(value).x) && number(fields(value).y);
+const ids = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 1000 && value.every(id);
+const optionalString = (value: unknown) => value === undefined || typeof value === "string";
+const optionalProperties = (value: unknown) => value === undefined || jsonObject(value);
+const endpoint = (value: unknown) => id(fields(value).elementId) || point(fields(value).point);
+function placement(value: unknown) {
+  const p = fields(value);
+  if (p.kind === "absolute") return point(p.point);
+  if (p.kind === "between") return id(p.from) && id(p.to) && p.from !== p.to;
+  return p.kind === "relative" && id(p.anchorId) &&
+    ["right", "left", "above", "below"].includes(String(p.side)) &&
+    (p.gap === undefined || number(p.gap) && p.gap >= 0);
+}
+function semantics(value: unknown, relationship: boolean) {
+  if (value === null) return true;
+  if (!jsonObject(value) || !optionalProperties(value.metadata)) return false;
+  return relationship ? optionalString(value.kind) &&
+    (value.direction === undefined || ["forward", "bidirectional", "undirected"].includes(String(value.direction)))
+    : optionalString(value.responsibility);
+}
+
+function isOperation(value: unknown): value is DiagramOperation {
+  const op = fields(value);
+  switch (op.kind) {
+    case "component.create": {
+      const c = fields(op.component);
+      return id(c.id) && id(c.technology) && optionalString(c.name) && optionalProperties(c.properties) && placement(c.placement);
+    }
+    case "elements.align": return ids(op.ids) && ["left", "center-x", "right", "top", "center-y", "bottom"].includes(String(op.mode));
+    case "elements.distribute": return ids(op.ids) && (op.mode === "horizontal" || op.mode === "vertical");
+  }
+  if (!id(op.id)) return false;
+  switch (op.kind) {
+    case "component.replaceTechnology": return id(op.technology) && optionalProperties(op.properties);
+    case "component.setProperties": return jsonObject(op.properties);
+    case "element.rename": return typeof op.name === "string";
+    case "element.setSemantics": return semantics(op.semantic, false);
+    case "element.move": return placement(op.placement);
+    case "element.resize": return positive(op.width) && positive(op.height);
+    case "element.rotateBy": return number(op.degrees);
+    case "element.scaleBy": return positive(op.factor);
+    case "element.matchDimensions": return id(op.referenceId);
+    case "element.delete": return ["detach", "cascade", "reject"].includes(String(op.relationships));
+    case "connection.create": return id(op.arrowId) && endpoint(op.start) && endpoint(op.end) &&
+      (op.semantic === undefined || op.semantic !== null && semantics(op.semantic, true));
+    case "connection.reconnect": return (op.end === "start" || op.end === "end") && endpoint(op.target);
+    case "connection.remove": return true;
+    case "connection.setSemantics": return semantics(op.semantic, true);
+    case "frame.setMembers": return ids(op.memberIds);
+    case "frame.group": return typeof op.name === "string" && ids(op.memberIds) && op.memberIds.length > 0;
+    default: return false;
+  }
+}
+
+class Rejection extends Error {
+  constructor(readonly code: string, readonly path: string, message: string, readonly entityId?: string) {
+    super(message);
+  }
+}
+
+function reject(code: string, path: string, message: string, entityId?: string): never {
+  throw new Rejection(code, path, message, entityId);
+}
+
+const baseElement = { angle: 0, isSelected: false, isDeleted: false, version: 0, versionNonce: 0, connectionIds: [] };
+
+function findElement(document: DiagramDocument, id: string): DrawElement {
+  const element = document.elements.find(element => element.id === id && !element.isDeleted);
+  if (!element) reject("missing-element", "id", "No live element with this ID.", id);
+  return element;
+}
+
+function editable(document: DiagramDocument, id: string): DrawElement {
+  const element = findElement(document, id);
+  if (element.type === "opaque") reject("unsupported-element", "id", "This element is preserved but cannot be edited.", id);
+  return element;
+}
+
+function findConnection(document: DiagramDocument, id: string): Connection {
+  const connection = document.connections.find(connection => connection.id === id && !connection.isDeleted);
+  if (!connection) reject("missing-connection", "id", "No live connection with this ID.", id);
+  return connection;
+}
+
+function availableId(document: DiagramDocument, id: string) {
+  if (document.elements.some(el => el.id === id) || document.connections.some(conn => conn.id === id)) {
+    reject("id-in-use", "id", "This ID already exists, including deleted records.", id);
+  }
+}
+
+function overlaps(a: Box, b: Box) {
+  return a.x < b.x + b.width && a.x + a.width > b.x &&
+    a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+function placed(document: DiagramDocument, intent: Placement, bounds: Box, avoidCollisions: boolean): Point {
+  if (intent.kind === "absolute") return intent.point;
+  let x: number, y: number;
+  if (intent.kind === "between") {
+    const a = findElement(document, intent.from), b = findElement(document, intent.to);
+    x = (a.x + a.width / 2 + b.x + b.width / 2 - bounds.width) / 2;
+    y = (a.y + a.height / 2 + b.y + b.height / 2 - bounds.height) / 2;
+  } else {
+    const anchor = findElement(document, intent.anchorId);
+    const gap = intent.gap ?? 32;
+    x = anchor.x + (anchor.width - bounds.width) / 2;
+    y = anchor.y + (anchor.height - bounds.height) / 2;
+    if (intent.side === "left") x = anchor.x - gap - bounds.width;
+    if (intent.side === "right") x = anchor.x + anchor.width + gap;
+    if (intent.side === "above") y = anchor.y - gap - bounds.height;
+    if (intent.side === "below") y = anchor.y + anchor.height + gap;
+  }
+  if (!avoidCollisions) return { x, y };
+  const obstacles = document.elements.filter(el => !el.isDeleted && el.type !== "arrow" && el.type !== "line" && el.type !== "frame");
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const step = Math.ceil(attempt / 2) * (bounds.height + 24);
+    const candidate = { ...bounds, x, y: y + (attempt % 2 ? step : -step) };
+    if (!obstacles.some(el => overlaps(candidate, bboxOf(el)))) return { x, y: candidate.y };
+  }
+  return reject("placement-blocked", "placement", "No free space found near the requested location.");
+}
+
+function target(document: DiagramDocument, end: End, toward?: Point) {
+  if ("point" in end) return { point: end.point };
+  const element = findElement(document, end.elementId);
+  if (element.type === "arrow" || element.type === "line" || element.type === "opaque") {
+    reject("invalid-endpoint", "endpoint", "Choose a connectable shape or a free point.", element.id);
+  }
+  return { elementId: element.id, point: resolveAnchor(element, { toward }) };
+}
+
+function replaceElement(document: DiagramDocument, element: DrawElement): DiagramDocument {
+  return { ...document, elements: document.elements.map(current => current.id === element.id ? element : current) };
+}
+
+function replaceConnection(document: DiagramDocument, connection: Connection): DiagramDocument {
+  return { ...document, connections: document.connections.map(current => current.id === connection.id ? connection : current) };
+}
+
+function removeConnection(document: DiagramDocument, connection: Connection): DiagramDocument {
+  return {
+    ...replaceConnection(document, { ...connection, isDeleted: true }),
+    elements: document.elements.map(element => {
+      if (element.id === connection.arrowElementId) return { ...element, isDeleted: true };
+      if (element.type === "frame" && element.children.includes(connection.arrowElementId)) {
+        return { ...element, children: element.children.filter(id => id !== connection.arrowElementId) };
+      }
+      return element.connectionIds.includes(connection.id)
+        ? { ...element, connectionIds: element.connectionIds.filter(id => id !== connection.id) }
+        : element;
+    }),
+  };
+}
+
+function resize(element: DrawElement, width: number, height: number): DrawElement {
+  if (element.type === "arrow" || element.type === "line" || element.type === "freedraw") {
+    reject("unsupported-transform", "size", "This primitive requires a geometry-specific operation.", element.id);
+  }
+  if (!positive(width) || !positive(height)) reject("geometry", "size", "Dimensions must be finite and positive.", element.id);
+  return { ...element, width, height };
+}
+
+function execute(document: DiagramDocument, op: DiagramOperation, catalog: ComponentCatalog): DiagramDocument {
+  switch (op.kind) {
+    case "component.create": {
+      const c = op.component;
+      availableId(document, c.id);
+      const definition = catalog.get(c.technology);
+      if (!definition) reject("unknown-technology", "technology", "Technology is absent from this catalog.", c.technology);
+      const bounds = { x: 0, y: 0, width: 104, height: 124 };
+      const element: DrawElement = { ...baseElement, ...bounds, ...placed(document, c.placement, bounds, true),
+        id: c.id, type: "icon", icon: c.technology, text: c.name ?? definition.name, properties: c.properties,
+        style: { ...defaultStyle, strokeColor: definition.artwork?.brandColor ?? "#334155" } };
+      return { ...document, elements: [...document.elements, element] };
+    }
+    case "component.replaceTechnology": {
+      const element = editable(document, op.id);
+      if (!catalog.get(op.technology)) reject("unknown-technology", "technology", "Technology is absent from this catalog.", op.technology);
+      if (element.type === "icon") return replaceElement(document, {
+        ...element, icon: op.technology, componentId: undefined, properties: op.properties ?? element.properties,
+      });
+      return replaceElement(document, { ...element, componentId: op.technology, properties: op.properties ?? element.properties });
+    }
+    case "component.setProperties":
+      return replaceElement(document, { ...editable(document, op.id), properties: op.properties });
+    case "element.rename": return replaceElement(document, { ...editable(document, op.id), text: op.name });
+    case "element.setSemantics":
+      return replaceElement(document, { ...editable(document, op.id), semantic: op.semantic ?? undefined });
+    case "element.move": {
+      const el = editable(document, op.id);
+      const to = placed(document, op.placement, el, false);
+      return { ...document, elements: moveWithFrames([...document.elements],
+        new Map([[el.id, { x: to.x - el.x, y: to.y - el.y }]])) };
+    }
+    case "element.resize": return replaceElement(document, resize(editable(document, op.id), op.width, op.height));
+    case "element.scaleBy": {
+      const el = editable(document, op.id);
+      return replaceElement(document, resize(el, el.width * op.factor, el.height * op.factor));
+    }
+    case "element.matchDimensions": {
+      const source = findElement(document, op.referenceId);
+      return replaceElement(document, resize(editable(document, op.id), source.width, source.height));
+    }
+    case "element.rotateBy": {
+      const el = editable(document, op.id);
+      return replaceElement(document, { ...el, angle: (el.angle + (op.degrees % 360) * Math.PI / 180) % (2 * Math.PI) });
+    }
+    case "element.delete": {
+      const element = editable(document, op.id);
+      if (element.type === "arrow") {
+        const connection = document.connections.find(c => !c.isDeleted && c.arrowElementId === element.id);
+        if (connection) return removeConnection(document, connection);
+      }
+      const incident = document.connections.filter(c => !c.isDeleted && (c.startElementId === op.id || c.endElementId === op.id));
+      if (incident.length && op.relationships === "reject") {
+        reject("element-connected", "relationships", "Choose detach or cascade for incident connections.", op.id);
+      }
+      let next = document;
+      for (const connection of incident) {
+        if (op.relationships === "cascade") next = removeConnection(next, connection);
+        else {
+          const arrow = findElement(next, connection.arrowElementId);
+          if (arrow.type !== "arrow") reject("connection-arrow", "arrowElementId", "Expected an arrow.", connection.id);
+          if (connection.startElementId === op.id) next = reconnect(next, connection.id, "start",
+            { point: resolveAnchor(element, { side: arrow.startSide, toward: arrow.endPoint }) });
+          if (connection.endElementId === op.id) next = reconnect(next, connection.id, "end",
+            { point: resolveAnchor(element, { side: arrow.endSide, toward: arrow.startPoint }) });
+        }
+      }
+      return { ...next, elements: next.elements.map(el => el.id === op.id ? { ...el, isDeleted: true } :
+        el.type === "frame" && el.children.includes(op.id) ? { ...el, children: el.children.filter(id => id !== op.id) } : el) };
+    }
+    case "connection.create": {
+      availableId(document, op.id);
+      availableId(document, op.arrowId);
+      if (op.id === op.arrowId) reject("id-in-use", "arrowId", "Arrow and connection IDs must differ.", op.id);
+      const start = target(document, op.start, target(document, op.end).point), end = target(document, op.end, start.point);
+      const a = start.point, b = end.point;
+      const arrow: ArrowElement = { ...baseElement, type: "arrow", id: op.arrowId, connectionId: op.id,
+        style: { ...defaultStyle }, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+        width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), startPoint: a, endPoint: b,
+        startSide: null, endSide: null, direction: a.x <= b.x ? "right" : "left" };
+      let next: DiagramDocument = { ...document, elements: [...document.elements, arrow],
+        connections: [...document.connections, { id: op.id, arrowElementId: arrow.id, isDeleted: false,
+          version: 0, versionNonce: 0, semantic: op.semantic }] };
+      next = reconnect(next, op.id, "start", op.start);
+      return reconnect(next, op.id, "end", op.end);
+    }
+    case "connection.reconnect": return reconnect(document, op.id, op.end, op.target);
+    case "connection.remove": return removeConnection(document, findConnection(document, op.id));
+    case "connection.setSemantics":
+      return replaceConnection(document, { ...findConnection(document, op.id), semantic: op.semantic ?? undefined });
+    case "frame.setMembers": {
+      const frame = editable(document, op.id);
+      if (frame.type !== "frame") reject("not-frame", "id", "Membership applies to frames.", op.id);
+      return replaceElement(document, { ...frame, children: [...op.memberIds] });
+    }
+    case "frame.group": {
+      availableId(document, op.id);
+      for (const id of op.memberIds) editable(document, id);
+      if (new Set(op.memberIds).size !== op.memberIds.length) reject("invalid-member", "memberIds", "Repeated member.");
+      const result = wrapInFrame([...document.elements], [...op.memberIds], op.name, () => op.id);
+      return { ...document, elements: result.elements };
+    }
+    case "elements.align":
+      for (const id of op.ids) editable(document, id);
+      return { ...document, elements: alignElements([...document.elements], [...op.ids], op.mode) };
+    case "elements.distribute":
+      for (const id of op.ids) editable(document, id);
+      return { ...document, elements: distributeElements([...document.elements], [...op.ids], op.mode) };
+  }
+}
+
+function reconnect(document: DiagramDocument, id: string, end: "start" | "end", endpoint: End): DiagramDocument {
+  const connection = findConnection(document, id);
+  const arrow = findElement(document, connection.arrowElementId);
+  if (arrow.type !== "arrow") reject("connection-arrow", "arrowElementId", "Expected an arrow.", id);
+  const toward = end === "start" ? arrow.endPoint : arrow.startPoint;
+  const changed = reassignEndpoint(arrow, connection, end, target(document, endpoint, toward), [...document.elements]);
+  const retained = new Set([changed.connection.startElementId, changed.connection.endElementId]);
+  const patches = changed.shapePatches.filter(patch => patch.add || !retained.has(patch.id));
+  return { ...replaceConnection(document, changed.connection),
+    elements: applyShapePatches(document.elements.map(el => el.id === arrow.id ? changed.arrow : el), patches) };
+}
+
+function changedIds<T extends { id: string }>(before: readonly T[], after: readonly T[]) {
+  const originals = new Map(before.map(item => [item.id, item]));
+  const changes = new Set<string>();
+  for (const item of after) {
+    if (originals.get(item.id) !== item && !equalJson(originals.get(item.id), item)) changes.add(item.id);
+    originals.delete(item.id);
+  }
+  for (const id of originals.keys()) changes.add(id);
+  return [...changes];
+}
+
+export function applyBatch(base: DiagramDocument, operations: readonly DiagramOperation[],
+  catalog: ComponentCatalog = componentCatalog): ApplyResult {
+  if (!Array.isArray(operations) || operations.length > 1000) {
+    return { ok: false, errors: [{ code: "invalid-batch", path: "operations", message: "Expected at most 1000 operations." }] };
+  }
+  let next = base;
+  for (let index = 0; index < operations.length; index++) {
+    const operation = operations[index];
+    // Clone accepted JSON data so later caller edits cannot alter the applied document.
+    if (!isJson(operation) || !isOperation(operation)) {
+      return { ok: false, errors: [{ code: "invalid-operation", operationIndex: index,
+        path: "operations." + index, message: "Operation payload is invalid." }] };
+    }
+    try {
+      next = execute(next, structuredClone(operation), catalog);
+    } catch (error) {
+      if (!(error instanceof Rejection)) throw error;
+      return { ok: false, errors: [{ code: error.code, path: error.path, message: error.message,
+        entityId: error.entityId, operationIndex: index }] };
+    }
+  }
+  const errors = introducedIssues(base, next, catalog);
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, document: next, changes: {
+    elementIds: changedIds(base.elements, next.elements),
+    connectionIds: changedIds(base.connections, next.connections),
+  } };
+}
+
+
+/** Preserve the editor's delete policy for selections and their relationships. */
+export function deleteSelectionOperations(document: Pick<DiagramDocument, "elements" | "connections">,
+  ids: readonly string[]): DiagramOperation[] {
+  const selected = new Set(ids);
+  const operations: DiagramOperation[] = [];
+  const removableArrows = new Set<string>();
+  for (const connection of document.connections) {
+    if (connection.isDeleted || !selected.has(connection.startElementId ?? "") ||
+      !selected.has(connection.endElementId ?? "")) continue;
+    operations.push({ kind: "connection.remove", id: connection.id });
+    removableArrows.add(connection.arrowElementId);
+  }
+  for (const element of document.elements) {
+    if (element.isDeleted || !selected.has(element.id) || removableArrows.has(element.id)) continue;
+    operations.push({ kind: "element.delete", id: element.id, relationships: "detach" });
+  }
+  return operations;
+}
