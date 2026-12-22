@@ -73,8 +73,14 @@ jobs:
             if grep -Eq "^(out: )?FLOWDRAW_MIGRATIONS=$state$" <<< "$output"; then migration=$state; break; fi
           done
           message="FlowDraw $SERVICE release $result (${GITHUB_SHA:0:12}). Database migration $migration."
+          for state in failed applied up_to_date; do
+            if grep -Eq "^(out: )?FLOWDRAW_REDIS_MIGRATION=$state$" <<< "$output"; then
+              message="$message Redis migration $state."
+              break
+            fi
+          done
           if [[ "$result" == failed ]] && grep -Eq '^(out: )?FLOWDRAW_PREFLIGHT=redis$' <<< "$output"; then
-            message="$message Authoritative Redis preflight failed before migration or container replacement. See docs/PHASE-2C-CUTOVER.md, then rerun this release."
+            message="$message Authoritative Redis setup or preflight failed before database migration or application replacement. See docs/PHASE-2C-CUTOVER.md, then rerun this release."
             echo '::error::Authoritative Redis preflight failed. See the VPS release log and Phase 2C cutover runbook.'
           fi
           printf 'message=%s\n' "$message" >> "$GITHUB_OUTPUT"

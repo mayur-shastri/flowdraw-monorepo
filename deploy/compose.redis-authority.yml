@@ -1,4 +1,4 @@
-# Apply with the production base compose.yml during the reviewed Redis-only maintenance step.
+# Streamed by the release workflow and applied only to the existing Redis service.
 services:
   redis:
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
@@ -7,4 +7,5 @@ services:
 
 volumes:
   redisdata:
-    name: flowdraw_redisdata
+    external: true
+    name: ${FLOWDRAW_REDIS_VOLUME:-flowdraw_redisdata}

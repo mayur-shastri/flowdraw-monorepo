@@ -39,7 +39,7 @@ jobs:
           else
             while IFS= read -r -d '' path; do
               case "$path" in
-                apps/"$APP"/*|packages/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|.nvmrc|.dockerignore|.github/workflows/"$APP".yml|.github/workflows/check-app.yml|.github/workflows/production.yml|.github/workflows/deploy-app.yml|deploy/docker/Dockerfile."$APP"|deploy/smoke-image.sh|deploy/tests/migrations.test.sh|deploy/release.sh|deploy/ssh-release.sh|deploy/compose.ghcr.yml)
+                apps/"$APP"/*|packages/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.base.json|.nvmrc|.dockerignore|.github/workflows/"$APP".yml|.github/workflows/check-app.yml|.github/workflows/production.yml|.github/workflows/deploy-app.yml|deploy/docker/Dockerfile."$APP"|deploy/smoke-image.sh|deploy/tests/migrations.test.sh|deploy/release.sh|deploy/ssh-release.sh|deploy/compose.ghcr.yml|deploy/redis-authority.sh|deploy/compose.redis-authority.yml)
                   run=true
                   break
                   ;;

@@ -5,6 +5,8 @@ on:
       - 'deploy/release.sh'
       - 'deploy/ssh-release.sh'
       - 'deploy/compose.ghcr.yml'
+      - 'deploy/redis-authority.sh'
+      - 'deploy/compose.redis-authority.yml'
       - 'deploy/tests/**'
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
@@ -17,6 +19,8 @@ on:
       - 'deploy/release.sh'
       - 'deploy/ssh-release.sh'
       - 'deploy/compose.ghcr.yml'
+      - 'deploy/redis-authority.sh'
+      - 'deploy/compose.redis-authority.yml'
       - 'deploy/tests/**'
       - '.github/workflows/release-tests.yml'
       - '.github/workflows/rollback.yml'
@@ -32,4 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash deploy/tests/release.test.sh
+      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash -n deploy/redis-authority.sh && bash deploy/tests/release.test.sh
+      - if: github.event_name == 'pull_request'
+        run: docker pull redis:7-alpine && bash deploy/tests/redis-authority.test.sh

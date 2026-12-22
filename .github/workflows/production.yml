@@ -14,7 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash deploy/tests/release.test.sh
+      - run: bash -n deploy/release.sh && bash -n deploy/ssh-release.sh && bash -n deploy/redis-authority.sh && bash deploy/tests/release.test.sh
+      - run: docker pull redis:7-alpine && bash deploy/tests/redis-authority.test.sh
   api:
     uses: ./.github/workflows/check-app.yml
     with:

@@ -99,16 +99,28 @@ elif [[ "$1 $2" == 'image inspect' ]]; then
             ;;
         *) printf '%s\n' "$image" ;;
     esac
+elif [[ "$1 $2" == 'volume inspect' ]]; then
+    printf 'flowdraw_redisdata
+'
 elif [[ "$1" == exec && "$2" == redis ]]; then
     [[ "${MOCK_REDIS_BAD:-}" != yes ]]
     case "${!#}" in
+        persistence) printf '%s
+' loading:0 aof_enabled:1 aof_rewrite_in_progress:0 aof_rewrite_scheduled:0 aof_last_bgrewrite_status:ok aof_last_write_status:ok ;;
         appendonly) printf 'appendonly\nyes\n' ;;
         appendfsync) printf 'appendfsync\neverysec\n' ;;
         maxmemory-policy) printf 'maxmemory-policy\nnoeviction\n' ;;
         *) exit 22 ;;
     esac
 elif [[ "$1" == inspect && "${!#}" == redis ]]; then
-    printf 'flowdraw_redisdata\n'
+    case "$3" in
+        *State.Running*) printf 'true
+' ;;
+        *Config.Cmd*) printf 'redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction
+' ;;
+        *) printf 'flowdraw_redisdata
+' ;;
+    esac
 elif [[ "$1" == inspect ]]; then
     app=${!#}
     read -r image status < "$root/$app.container"
@@ -280,7 +292,7 @@ printf 'Release regression tests passed\n'
 order=900
 export MOCK_COMPATIBLE="$(api e) $(web e) $(api f)"
 if MOCK_REDIS_BAD=yes deploy api "$order" e > "$root/redis-policy.log" 2>&1; then exit 1; fi
-grep -Fq 'Cannot verify authoritative Redis settings' "$root/redis-policy.log"
+grep -Fq 'Redis configuration or data migration failed' "$root/redis-policy.log"
 grep -Fxq 'FLOWDRAW_PREFLIGHT=redis' "$root/redis-policy.log"
 deploy api "$((order - 1))" e > "$root/stale-preflight.log"
 grep -Fxq 'FLOWDRAW_DEPLOYMENT=skipped' "$root/stale-preflight.log"

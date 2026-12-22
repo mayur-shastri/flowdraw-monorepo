@@ -24,6 +24,7 @@ smoke_host=${SMOKE_HOST:-flowdraw.mayurshastri.xyz}
 owner=${REGISTRY_OWNER:?Set the monorepo GHCR owner}
 owner=${owner,,}
 tools=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$tools/redis-authority.sh"
 manifest="$root/release.env"
 history="$root/release-history"
 [[ "$root" = /* && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
@@ -111,6 +112,7 @@ fi
 
 export WEB_IMAGE=${state[WEB_IMAGE]} API_IMAGE=${state[API_IMAGE]}
 export COMPOSE_IGNORE_ORPHANS=true COMPOSE_REMOVE_ORPHANS=false
+export FLOWDRAW_REDIS_VOLUME="${project}_redisdata"
 base=(docker compose --project-name "$project" --project-directory "$root" --env-file "$root/.env" -f "$root/compose.yml")
 compose=("${base[@]}" -f "$tools/compose.ghcr.yml")
 configured=$("${base[@]}" config --services)
@@ -119,6 +121,7 @@ for required in web api db redis; do
 done
 if [[ "$service" == api ]]; then
     for required in db redis; do
+        if [[ "$required" == redis && "$action" == deploy ]]; then continue; fi
         running=$("${base[@]}" ps -q "$required")
         [[ -n "$running" ]] || fail "Required service $required is not running in Compose project $project"
     done
@@ -227,7 +230,7 @@ if [[ "$service" == web && "$compatibility" == 1 && ! -f "$authority" ]]; then
 fi
 fail_redis_preflight() {
     if [[ "$action" == deploy ]]; then
-        # No migrations or container replacements have run. Only this exact release may retry.
+        # No database migration or app replacement ran. Retry only this exact release.
         next=$(mktemp "$history/.redis-retry.XXXXXX")
         printf '%s %s %s\n' "$order" "$commit" "$candidate" > "$next"
         mv -- "$next" "$redis_retry"
@@ -237,16 +240,16 @@ fail_redis_preflight() {
 }
 
 if [[ "$service" == api && "$compatibility" == 1 ]]; then
+    if [[ "$action" == deploy ]] && ! ensure_authoritative_redis; then
+        printf 'FLOWDRAW_REDIS_MIGRATION=failed
+'
+        fail_redis_preflight 'Redis configuration or data migration failed. Check the VPS release output.'
+    fi
     redis_container=$("${base[@]}" ps -q redis)
-    [[ -n "$redis_container" ]] || fail_redis_preflight 'Authoritative Redis is not running'
-    for setting in appendonly:yes appendfsync:everysec maxmemory-policy:noeviction; do
-        name=${setting%:*}
-        actual=$(docker exec "$redis_container" redis-cli --raw CONFIG GET "$name") ||
-            fail_redis_preflight 'Cannot verify authoritative Redis settings'
-        [[ "$actual" == "$(printf '%s\n%s' "$name" "${setting#*:}")" ]] || fail_redis_preflight "Authoritative Redis requires $setting"
-    done
-    [[ $(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}'         "$redis_container") == "${project}_redisdata" ]] ||
-        fail_redis_preflight 'Authoritative Redis requires the named persistent /data volume'
+    error=$(redis_preflight_error "$redis_container")
+    [[ -z "$error" ]] || fail_redis_preflight "$error"
+elif [[ "$service" == api && -z $("${base[@]}" ps -q redis) ]]; then
+    fail "Required service redis is not running in Compose project $project"
 fi
 
 if [[ "$action" == deploy && "$service" == api ]]; then

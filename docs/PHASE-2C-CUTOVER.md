@@ -2,35 +2,33 @@
 
 Production activation requires a reviewed maintenance window. The runtime directory remains configuration-only at `/opt/flowdraw`. Keep the `flowdraw` project, PostgreSQL volume, Caddy edge and FileVault in place. Ordinary releases still replace only the selected image digest.
 
-## Prepare before the first main push
+## Before the first authoritative release
 
-1. Drain or cancel pending release and rollback jobs from pre-2C workflow versions. Record the current release manifest and verified image digests, and verify database backup/restore readiness and Prisma history. Retain both pre-cutover images as records of the old system.
-2. Ask collaborators to explicitly save and close editors. Preserve any important local work from old tabs before reloading them. Keep the workflow paused during the Redis maintenance step.
-3. Under the same release lock used by CD, back up the production Compose file in the private release history. Incorporate the Redis stanza and named `redisdata` volume from [the overlay](../deploy/compose.redis-authority.yml) into the VPS's existing `compose.yml`. Preserve its other settings, services, networks and volume declarations. The overlay documents runtime configuration and can be discarded after transferring the settings.
-4. Validate the configuration and recreate **only Redis**. Pre-2C Redis contains signaling metadata. Preserve the old anonymous volume for investigation. Use the following session to take the lock, edit the configuration and restart Redis before releasing the lock.
+1. Drain any pre-2C release or rollback jobs. Record the current release manifest and verified images. Confirm the production database backup directory, restore readiness, and Prisma history.
+2. Have collaborators save and close old editor tabs. The first migration briefly interrupts Redis-backed collaboration. Existing PostgreSQL state, the shared edge, and FileVault remain in place.
+3. Start a new release. The earlier blocked workflow predates automatic Redis setup.
+
+The API release streams the [versioned Redis overlay](../deploy/compose.redis-authority.yml) and migration helper, then applies them under the existing VPS release lock. No edit to the VPS base Compose file or permanent workflow overlay is required. Existing configuration for other services remains in use.
+
+Before replacing legacy Redis, the helper enables AOF on the running server, waits for its initial rewrite, and stops Redis gracefully so it flushes later writes. It retains the old volume and creates a private copy of the stopped data in release history. It copies the data into the named external volume and recreates only the Redis service with `appendonly yes`, `appendfsync everysec`, and `maxmemory-policy noeviction`. The release checks the Redis settings and volume before running Prisma or replacing the API. Repeat releases leave a healthy, matching Redis container in place.
+
+Operator checks after the first release:
 
 ```sh
 cd /opt/flowdraw
-exec 9>release-history/flowdraw.lock
-flock -w 1800 9
-cp -p compose.yml release-history/compose.pre-phase-2c.yml
-# Incorporate the reviewed Redis stanza and volume before continuing.
-docker compose --project-name flowdraw --env-file .env -f compose.yml config --quiet
-docker compose --project-name flowdraw --env-file .env -f compose.yml up -d --no-deps --force-recreate redis
 redis_container=$(docker compose --project-name flowdraw --env-file .env -f compose.yml ps -q redis)
 docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$redis_container"
 docker exec "$redis_container" redis-cli --raw CONFIG GET appendonly appendfsync maxmemory-policy
 docker exec "$redis_container" redis-cli INFO persistence
-flock -u 9
 ```
 
-Expected results are `flowdraw_redisdata`, AOF enabled, `everysec`, `noeviction`, and healthy persistence status. Set alerts for disk headroom, Redis memory usage, failed AOF writes, and API readiness. The deployment checks the mount and all three Redis settings before activating an authoritative API. Phase 2C requires no new application secrets, OAuth callbacks, or Supabase settings. Existing TURN settings can be removed from the VPS after the reviewed release.
+Expected results are `flowdraw_redisdata`, AOF enabled, `everysec`, `noeviction`, and healthy persistence. Use `docker restart` for a routine restart of that Redis container so its configured mount and command are retained. Use CD for recreation with the versioned settings. Preserve release-history Redis archives and the legacy volume until the cutover is verified. Monitor disk headroom, Redis memory, AOF write failures, and API readiness.
 
 ## First authoritative release and rollback
 
 The existing automatic workflow backs up the database, runs the reviewed additive Prisma migration, verifies the API, then rolls out the corresponding web image. The release script writes `release-history/flowdraw.collaboration-floor` under the release lock **before** the first authoritative API can start. Both services thereafter require the authoritative capability label verified from the immutable candidate image. The workflow rejects incompatible defaults and historical overrides. Activation fences older API and web release positions and reserves the matching first web build. It never reverses a database migration or rolls back automatically.
 
-- If Redis preflight fails, finish the Redis maintenance steps and rerun the release. The current release script permits that exact commit and digest to retry, while keeping older runs fenced. Runs started before this retry support need a new release commit. Telegram is optional.
+- If Redis setup or preflight fails, check the release output before retrying the same commit and digest. A failed copy leaves the legacy source and archive available. The helper refuses a target volume belonging to a different dataset. If Redis was recreated, keep its named volume in place and resolve the startup issue before retrying. Runs started before automatic Redis setup need a new release commit.
 - If the migration fails before activation, the running API remains in place and the floor is not created. Investigate the migration and backup report before retrying.
 - If first API startup or readiness fails after the floor is written, use the rollback workflow with service `api` and the exact `initial_api` digest recorded in the floor file after resolving the dependency or configuration failure. This reinstalls the first compatible image even when the current container is stopped or missing. If that digest is defective, ship an authoritative fix-forward image. There is no prior compatible default at this point.
 - If the first web image fails, keep the API and Redis state intact. Repair the initial compatible web image or explicitly retry its published digest through the rollback workflow. An older frontend cannot save its legacy snapshot.
