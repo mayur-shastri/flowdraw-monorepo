@@ -89,6 +89,16 @@ const defs: DefInput[] = [
   { id: "aws-eks", name: "Amazon EKS", file: "aws-eks", category: "infrastructure", aliases: ["elastic kubernetes service"], mode: "original" },
   { id: "aws-dynamodb", name: "Amazon DynamoDB", file: "aws-dynamodb", category: "database", aliases: ["nosql"], mode: "original" },
   { id: "aws-redshift", name: "Amazon Redshift", file: "aws-redshift", category: "database", aliases: ["warehouse"], mode: "original" },
+  { id: "aws-rds", name: "Amazon RDS", file: "aws-rds", category: "database", aliases: ["relational database service", "managed database"], mode: "original" },
+  { id: "aws-aurora", name: "Amazon Aurora", file: "aws-aurora", category: "database", aliases: ["aurora serverless", "relational database"], mode: "original" },
+  { id: "aws-eventbridge", name: "Amazon EventBridge", file: "aws-eventbridge", category: "messaging", aliases: ["event bus", "event routing", "event bridge"], mode: "original" },
+  { id: "aws-sqs", name: "Amazon SQS", file: "aws-sqs", category: "messaging", aliases: ["simple queue service", "message queue"], mode: "original" },
+  { id: "aws-sns", name: "Amazon SNS", file: "aws-sns", category: "messaging", aliases: ["simple notification service", "pubsub", "fan-out"], mode: "original" },
+  { id: "aws-step-functions", name: "AWS Step Functions", file: "aws-step-functions", category: "infrastructure", aliases: ["workflow", "state machine", "orchestration"], mode: "original" },
+  { id: "aws-lambda", name: "AWS Lambda", file: "aws-lambda", category: "infrastructure", aliases: ["serverless", "function", "faas"], mode: "original" },
+  { id: "aws-ec2", name: "Amazon EC2", file: "aws-ec2", category: "infrastructure", aliases: ["compute", "instance", "virtual machine"], mode: "original" },
+  { id: "aws-cloudwatch", name: "Amazon CloudWatch", file: "aws-cloudwatch", category: "infrastructure", aliases: ["logging", "metrics", "monitoring"], mode: "original" },
+  { id: "aws-elb", name: "AWS Elastic Load Balancing", file: "aws-elb", category: "infrastructure", aliases: ["elb", "alb", "nlb", "load balancer"], mode: "original" },
   { id: "agones", name: "Agones", file: "agones", category: "infrastructure", aliases: ["kubernetes","game servers","multiplayer"], mode: "original" },
   { id: "opentelemetry", name: "OpenTelemetry", file: "opentelemetry", category: "infrastructure", aliases: ["otel","collector","metrics"], mode: "original" },
 
@@ -150,6 +160,11 @@ const defs: DefInput[] = [
   { id: "retrieval", name: "Retrieval pipeline", aliases: ["rag", "retrieval augmented generation", "rerank", "chunking"], category: "ai", file: "retrieval", mode: "stroke" },
 
   // Generic architectural components
+  { id: "database", name: "Database", file: "database", category: "generic", aliases: ["db", "cylinder", "datastore"], mode: "stroke" },
+  { id: "cache", name: "Cache", file: "cache", category: "generic", aliases: ["in-memory", "key value"], mode: "stroke" },
+  { id: "message-queue", name: "Message queue", file: "message-queue", category: "generic", aliases: ["broker", "buffer", "fifo"], mode: "stroke" },
+  { id: "object-storage", name: "Object storage", file: "object-storage", category: "generic", aliases: ["bucket", "blob storage"], mode: "stroke" },
+  { id: "server", name: "Server", file: "server", category: "generic", aliases: ["host", "compute", "vm", "machine"], mode: "stroke" },
   { id: "client", name: "Client", aliases: ["desktop", "laptop", "device", "workstation"], category: "generic", file: "client", mode: "stroke" },
   { id: "browser", name: "Browser", aliases: ["web", "frontend", "spa"], category: "generic", file: "browser", mode: "stroke" },
   { id: "mobile", name: "Mobile app", aliases: ["phone", "ios", "android", "app"], category: "generic", file: "mobile", mode: "stroke" },

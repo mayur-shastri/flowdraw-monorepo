@@ -57,12 +57,20 @@ describe("searchTechIcons", () => {
     expect(searchTechIcons("queue").map((d) => d.id)).toEqual(
       expect.arrayContaining(["rabbitmq", "sqs"])
     );
-    expect(searchTechIcons("amazon queue")).toEqual([expect.objectContaining({ id: "sqs" })]);
+    expect(searchTechIcons("amazon queue").map((d) => d.id)).toEqual(
+      expect.arrayContaining(["sqs", "aws-sqs"])
+    );
     expect(searchTechIcons("zzz-no-match")).toEqual([]);
   });
 
   it("is case-insensitive and tolerates extra whitespace", () => {
     expect(searchTechIcons("  KAFKA ").map((d) => d.id)).toContain("kafka");
+  });
+
+  it("finds generic symbols and original AWS artwork by common names", () => {
+    expect(searchTechIcons("db cylinder")[0]).toMatchObject({ id: "database", mode: "stroke" });
+    expect(searchTechIcons("eventbridge")[0]).toMatchObject({ id: "aws-eventbridge", mode: "original" });
+    expect(searchTechIcons("rds")[0]).toMatchObject({ id: "aws-rds", mode: "original" });
   });
 });
 
@@ -77,5 +85,10 @@ describe("tintedSvg", () => {
     const out = tintedSvg(getTechIcon("aws")!, "#123456");
     expect(out).toContain('stroke="#123456"');
     expect(out).not.toContain("currentColor");
+  });
+
+  it("retains the colors of official AWS icons", () => {
+    const icon = getTechIcon("aws-rds")!;
+    expect(tintedSvg(icon, "#123456")).toBe(icon.svg);
   });
 });

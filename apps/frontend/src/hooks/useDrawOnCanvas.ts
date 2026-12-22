@@ -85,13 +85,18 @@ export function useDrawOnCanvas(canvasRef: React.RefObject<HTMLCanvasElement>, i
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    const { clientWidth, clientHeight } = canvas;
+    if (!clientWidth || !clientHeight) return;
 
+    ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Leave the base transform in CSS pixels for local and peer previews.
+    ctx.setTransform(canvas.width / clientWidth, 0, 0, canvas.height / clientHeight, 0, 0);
     ctx.save();
     ctx.translate(panOffset.x, panOffset.y);
     ctx.scale(scale, scale);
 
-    drawGrid(ctx, canvas.width, canvas.height);
+    drawGrid(ctx, clientWidth, clientHeight);
 
     elements.forEach(element => {
       if (element.isMarkedForDeletion) return;

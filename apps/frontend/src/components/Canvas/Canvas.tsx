@@ -1049,8 +1049,8 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     const H = 124;
     const at = world ?? (canvas
       ? {
-        x: (canvas.width / 2 - panOffset.x) / scale,
-        y: (canvas.height / 2 - panOffset.y) / scale,
+        x: (canvas.clientWidth / 2 - panOffset.x) / scale,
+        y: (canvas.clientHeight / 2 - panOffset.y) / scale,
       }
       : { x: 0, y: 0 });
     const id = generateId();
@@ -1118,17 +1118,18 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
         elements.filter(el => !el.isDeleted).map(el => ({ x: el.x, y: el.y, width: el.width, height: el.height }))
       );
       if (!union || union.width <= 0 || union.height <= 0) return;
+      const { clientWidth, clientHeight } = canvas;
       const pad = 60;
       const bw = union.width + pad * 2;
       const bh = union.height + pad * 2;
       const next = Math.max(
         0.1,
-        Math.min(5, Math.min(canvas.width / bw, canvas.height / bh, 2))
+        Math.min(5, Math.min(clientWidth / bw, clientHeight / bh, 2))
       );
       setScale(next);
       setPanOffset({
-        x: canvas.width / 2 - (union.x + union.width / 2) * next,
-        y: canvas.height / 2 - (union.y + union.height / 2) * next,
+        x: clientWidth / 2 - (union.x + union.width / 2) * next,
+        y: clientHeight / 2 - (union.y + union.height / 2) * next,
       });
     };
     window.addEventListener("flowdraw:fit", onFit);
@@ -1148,9 +1149,12 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     const resizeCanvas = () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const { offsetWidth, offsetHeight } = canvas;
-      if (canvas.width !== offsetWidth) canvas.width = offsetWidth;
-      if (canvas.height !== offsetHeight) canvas.height = offsetHeight;
+      const { clientWidth, clientHeight } = canvas;
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.round(clientWidth * ratio);
+      const height = Math.round(clientHeight * ratio);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       repaint.current();
     };
 

@@ -61,7 +61,7 @@ interface ComponentLibraryProps {
 }
 
 /**
- * Searchable 52-icon technology library. Placement contract: click or drop
+ * Searchable component library. Placement contract: click or drop
  * dispatches `flowdraw:place-icon` with `{ iconId, world? }`. The Canvas
  * owns creation (it has pan/scale/viewport), so this component never
  * touches element state directly.

@@ -11,9 +11,6 @@ const cache = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<unknown>>();
 const listeners = new Set<() => void>();
 
-export function iconCacheKey(svg: string, color: string): string {
-  return `${color}::${svg.length}::${svg.slice(0, 64)}`;
-}
 
 /** Notify canvases that newly decoded glyphs are paintable. */
 export function subscribeIconLoads(fn: () => void): () => void {
@@ -50,12 +47,11 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 export function getIconImage(iconId: string | undefined, color: string): HTMLImageElement | null {
   const def = getTechIcon(iconId);
   if (!def) return null;
-  const svg = tintedSvg(def, color);
-  const key = iconCacheKey(svg, color);
+  const key = `${def.id}:${def.mode === "original" ? "" : color}`;
   const hit = cache.get(key);
   if (hit) return hit.complete && hit.naturalWidth > 0 ? hit : null;
   if (!pending.has(key)) {
-    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(tintedSvg(def, color))}`;
     const job = loadImage(url).then(
       (img) => {
         cache.set(key, img);
@@ -86,10 +82,9 @@ export async function preloadIcons(
     const def = getTechIcon(id);
     if (!def) continue;
     for (const color of colors) {
-      const svg = tintedSvg(def, color);
-      const key = iconCacheKey(svg, color);
+      const key = `${def.id}:${def.mode === "original" ? "" : color}`;
       if (cache.has(key) || pending.has(key)) continue;
-      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(tintedSvg(def, color))}`;
       const job = loadImage(url).then(
         (img) => {
           cache.set(key, img);
