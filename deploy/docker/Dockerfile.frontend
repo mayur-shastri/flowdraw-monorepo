@@ -14,6 +14,7 @@ RUN test -n "$VITE_BACKEND_URL" && test -n "$VITE_SUPABASE_URL" && test -n "$VIT
 RUN pnpm --filter @flowdraw/frontend... build
 
 FROM caddy:2-alpine
+LABEL io.flowdraw.collaboration="1"
 COPY --from=build /repo/apps/frontend/dist /srv
 COPY apps/frontend/Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80 443

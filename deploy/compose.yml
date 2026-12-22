@@ -34,8 +34,6 @@ services:
       REDIS_URL: redis://redis:6379
       SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY is required}
-      TURN_SECRET: ${TURN_SECRET:-}
-      TURN_URL: ${TURN_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
     depends_on:
       db:
@@ -70,7 +68,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "no"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -80,5 +80,6 @@ services:
 
 volumes:
   pgdata: {}
+  redisdata: {}
   caddy_data: {}
   caddy_config: {}

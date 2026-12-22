@@ -1,0 +1,10 @@
+# Apply with the production base compose.yml during the reviewed Redis-only maintenance step.
+services:
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+
+volumes:
+  redisdata:
+    name: flowdraw_redisdata

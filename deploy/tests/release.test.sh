@@ -90,12 +90,25 @@ if [[ "$1" == compose ]]; then
 elif [[ "$1 $2" == 'image inspect' ]]; then
     image=${!#}
     case "$4" in
+        *io.flowdraw.collaboration*)
+            case " ${MOCK_COMPATIBLE:-} " in *" $image "*) printf '1\n' ;; *) printf '\n' ;; esac
+            ;;
         *org.opencontainers.image.revision*)
             sha=${image##*:}
             printf '%s\n' "${sha:0:40}"
             ;;
         *) printf '%s\n' "$image" ;;
     esac
+elif [[ "$1" == exec && "$2" == redis ]]; then
+    [[ "${MOCK_REDIS_BAD:-}" != yes ]]
+    case "${!#}" in
+        appendonly) printf 'appendonly\nyes\n' ;;
+        appendfsync) printf 'appendfsync\neverysec\n' ;;
+        maxmemory-policy) printf 'maxmemory-policy\nnoeviction\n' ;;
+        *) exit 22 ;;
+    esac
+elif [[ "$1" == inspect && "${!#}" == redis ]]; then
+    printf 'flowdraw_redisdata\n'
 elif [[ "$1" == inspect ]]; then
     app=${!#}
     read -r image status < "$root/$app.container"
@@ -262,3 +275,22 @@ if grep -Fxq "migrate $legacy_api" "$root/operations.log" ||
 # All remote invocations, including failed releases, must clean up their temporary payloads.
 if [[ -n $(ls -A "$root/ssh-temp") ]]; then exit 1; fi
 printf 'Release regression tests passed\n'
+
+# First activation fences incompatible rollback even if startup failed.
+order=900
+export MOCK_COMPATIBLE="$(api e) $(web e) $(api f)"
+if MOCK_REDIS_BAD=yes deploy api "$order" e > "$root/redis-policy.log" 2>&1; then exit 1; fi
+grep -Fq 'Cannot verify authoritative Redis settings' "$root/redis-policy.log"
+[[ ! -f "$root/release-history/flowdraw.collaboration-floor" ]]
+if MOCK_START=fail deploy api "$((order + 1))" e > "$root/activation.log" 2>&1; then exit 1; fi
+grep -Fxq "initial_api=$(api e)" "$root/release-history/flowdraw.collaboration-floor"
+if release rollback api "$((order + 2))" "$(api a)" > "$root/incompatible.log" 2>&1; then exit 1; fi
+grep -Fq 'Rejected incompatible api image' "$root/incompatible.log"
+release rollback api "$((order + 2))" "$(api e)"
+assert_api "$(api e)"
+deploy api "$((order + 3))" f
+release rollback api "$((order + 4))"
+assert_api "$(api e)"
+deploy web "$((order + 5))" e
+if release rollback web "$((order + 6))" "$legacy_web" > "$root/incompatible-web.log" 2>&1; then exit 1; fi
+grep -Fq 'Rejected incompatible web image' "$root/incompatible-web.log"

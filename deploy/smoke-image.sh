@@ -28,6 +28,7 @@ routes=$(cat <<'ROUTES'
 401 GET /diagrams/get/smoke-diagram
 401 POST /diagrams/create
 401 PATCH /diagrams/smoke-diagram/update
+401 POST /diagrams/smoke-diagram/save
 401 GET /diagrams/workspace
 401 POST /diagrams/workspace/previews
 401 PUT /diagrams/workspace/smoke-diagram/star
@@ -44,7 +45,7 @@ routes=$(cat <<'ROUTES'
 401 POST /users/create
 401 GET /users/profile
 401 PATCH /users/profile
-401 GET /turn/get-credentials?diagramId=smoke-diagram
+410 GET /turn/get-credentials?diagramId=smoke-diagram
 400 GET /socket.io/?EIO=4&transport=invalid
 200 GET /health/ready
 ROUTES

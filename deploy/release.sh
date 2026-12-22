@@ -77,6 +77,7 @@ for app in web api; do
     fi
 done
 
+authority="$history/$project.collaboration-floor"
 watermark="$history/$project.$service.order"
 last_order=0
 if [[ -f "$watermark" ]]; then read -r last_order < "$watermark"; fi
@@ -167,7 +168,17 @@ report_failure() {
     else
         printf 'Actual container: status and image unavailable\n'
     fi
-    printf 'Manual rollback inputs: service=%s image=%s\n' "$service" "$current"
+    local recovery_image=$current
+    if [[ -f "$authority" && "$service" == api ]]; then
+        if [[ $(docker image inspect --format '{{index .Config.Labels "io.flowdraw.collaboration"}}' "$current" 2>/dev/null || true) != 1 ]]; then
+            recovery_image=$(sed -n 's/^initial_api=//p' "$authority")
+        fi
+    elif [[ -f "$authority" && "$service" == web && ${compatibility:-} == 1 ]]; then
+        if [[ $(docker image inspect --format '{{index .Config.Labels "io.flowdraw.collaboration"}}' "$current" 2>/dev/null || true) != 1 ]]; then
+            recovery_image=$candidate
+        fi
+    fi
+    printf 'Manual rollback inputs: service=%s image=%s\n' "$service" "$recovery_image"
 }
 
 if ! "${compose[@]}" pull "$service"; then
@@ -190,6 +201,29 @@ else
     fi
     commit=$revision
 fi
+compatibility=$(docker image inspect --format '{{index .Config.Labels "io.flowdraw.collaboration"}}' "$candidate") ||
+    fail 'Cannot verify collaboration capability on candidate image'
+if [[ -f "$authority" && "$compatibility" != 1 ]]; then
+    printf 'Rejected incompatible %s image. Active collaboration floor and first compatible API digest:\n' "$service" >&2
+    cat "$authority" >&2
+    fail 'Retry with a compatible historical digest. For first-release recovery, see the activation runbook.'
+fi
+if [[ "$service" == web && "$compatibility" == 1 && ! -f "$authority" ]]; then
+    fail 'The authoritative API must activate before the collaboration web image.'
+fi
+if [[ "$service" == api && "$compatibility" == 1 ]]; then
+    redis_container=$("${base[@]}" ps -q redis)
+    [[ -n "$redis_container" ]] || fail 'Authoritative Redis is not running'
+    for setting in appendonly:yes appendfsync:everysec maxmemory-policy:noeviction; do
+        name=${setting%:*}
+        actual=$(docker exec "$redis_container" redis-cli --raw CONFIG GET "$name") ||
+            fail 'Cannot verify authoritative Redis settings'
+        [[ "$actual" == "$(printf '%s\n%s' "$name" "${setting#*:}")" ]] || fail "Authoritative Redis requires $setting"
+    done
+    [[ $(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}'         "$redis_container") == "${project}_redisdata" ]] ||
+        fail 'Authoritative Redis requires the named persistent /data volume'
+fi
+
 if [[ "$action" == deploy && "$service" == api ]]; then
     backup_dir="$root/database-backups"
     if [[ ! -d "$backup_dir" || -L "$backup_dir" ]] ||
@@ -203,6 +237,14 @@ if [[ "$action" == deploy && "$service" == api ]]; then
         report_failure 'Database migration step failed before container replacement' >&2
         exit 1
     fi
+fi
+
+# Persist the compatibility floor before the first API that can accept live writes starts.
+# This is deliberately fail closed if first startup fails.
+if [[ "$service" == api && "$compatibility" == 1 && ! -f "$authority" ]]; then
+    next=$(mktemp "$history/.authority.XXXXXX")
+    printf 'protocol=1\ninitial_api=%s\nactivation_order=%s\ninitial_schema=%s\n' "$candidate" "$order" "$SCHEMA_REVISION" > "$next"
+    mv -- "$next" "$authority"
 fi
 
 "${compose[@]}" up -d --no-deps --no-build --pull never --force-recreate "$service" || {
@@ -246,7 +288,16 @@ if [[ "$candidate" != "$current" ]]; then
 fi
 state[${key}_IMAGE]=$candidate
 state[${key}_COMMIT]=$commit
-if [[ "$action" == deploy && "$service" == api ]]; then state[API_SCHEMA_REVISION]=$SCHEMA_REVISION; fi
+if [[ "$service" == api ]]; then
+    if [[ "$action" == deploy ]]; then
+        state[API_SCHEMA_REVISION]=$SCHEMA_REVISION
+    elif [[ -f "$authority" && "$candidate" == "$(sed -n 's/^initial_api=//p' "$authority")" ]] &&
+        [[ $(docker image inspect --format '{{index .Config.Labels "io.flowdraw.collaboration"}}' "$current" 2>/dev/null || true) != 1 ]]; then
+        first_schema=$(sed -n 's/^initial_schema=//p' "$authority")
+        [[ "$first_schema" =~ ^[0-9a-f]{40}$ ]] || fail 'Invalid first activation migration tree'
+        state[API_SCHEMA_REVISION]=$first_schema
+    fi
+fi
 next=$(mktemp "$root/.release.XXXXXX")
 for field in WEB API; do
     for suffix in IMAGE COMMIT PREVIOUS_IMAGE PREVIOUS_COMMIT; do
