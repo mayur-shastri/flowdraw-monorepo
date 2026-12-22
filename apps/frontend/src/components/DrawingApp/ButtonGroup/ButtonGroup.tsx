@@ -1,3 +1,4 @@
+import { decodeDiagram, encodeElement } from "@flowdraw/core/diagram";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Download, FileJson, FileUp, ImageDown, MoreVertical, Save as SaveIcon, UserPlus, X } from "lucide-react";
 import { useDiagramContext } from "../../../contexts/DiagramContext/DiagramContext";
@@ -100,7 +101,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
       version: 1,
       exportedAt: new Date().toISOString(),
       title: diagramTitle ?? "Untitled",
-      elements: elements.filter((el) => !el.isDeleted),
+      elements: elements.filter((el) => !el.isDeleted).map(encodeElement),
       connections: connections.filter((c) => !c.isDeleted),
     };
     download(`${slug}.flowdraw.json`, JSON.stringify(payload, null, 2), "application/json");
@@ -112,10 +113,13 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        const els = Array.isArray(parsed) ? parsed : parsed.elements;
-        const conns = Array.isArray(parsed) ? [] : parsed.connections ?? [];
-        if (!Array.isArray(els)) throw new Error("bad file");
-        const result = remapImportIds(els, Array.isArray(conns) ? conns : [], generateId);
+        if (!Array.isArray(parsed) && !Array.isArray(parsed?.elements)) throw new Error("Invalid diagram file");
+        const { document, diagnostics } = decodeDiagram(parsed);
+        if (diagnostics.length || document.elements.some(element => element.type === "opaque")) {
+          toast.error("This file contains unsupported records. Open it in a compatible FlowDraw version to preserve them.");
+          return;
+        }
+        const result = remapImportIds([...document.elements], [...document.connections], generateId);
         setElements((prev) => [...prev, ...result.elements]);
         setConnections((prev) => [...prev, ...result.connections]);
         setSelectedElementIds(result.elements.map((el) => el.id));
@@ -246,7 +250,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <UserPlus className="h-4 w-4" />
-            Invite collaborators…
+            Invite collaboratorsâ€¦
           </button>
 
           <button
@@ -311,7 +315,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <FileUp className="h-4 w-4" />
-            Import JSON…
+            Import JSONâ€¦
           </button>
 
           <input
@@ -417,7 +421,7 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
                 disabled={saving || !newTitle.trim()}
                 onClick={() => void doSave()}
               >
-                {saving ? "Saving…" : "Save"}
+                {saving ? "Savingâ€¦" : "Save"}
               </GradientButton>
             </div>
           </div>

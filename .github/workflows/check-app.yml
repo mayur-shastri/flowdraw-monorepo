@@ -62,6 +62,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           pnpm --filter @flowdraw/core typecheck
+          pnpm --filter @flowdraw/core test
           pnpm --filter "@flowdraw/$APP..." build
           pnpm --filter "@flowdraw/$APP" typecheck
           pnpm --filter "@flowdraw/$APP" test

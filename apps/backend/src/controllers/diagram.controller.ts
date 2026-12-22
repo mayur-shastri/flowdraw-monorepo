@@ -1,20 +1,8 @@
 import { Response } from "express";
 import { AuthenticatedRequest } from "../types";
 import expressAsyncHandler from "express-async-handler";
-import { z } from "zod";
+import { parseSnapshotWrite } from "@flowdraw/core";
 import DiagramService from "../services/diagram.service";
-
-import type { Prisma } from "../../generated/prisma";
-
-type JsonField = Prisma.InputJsonValue | null;
-const jsonValue: z.ZodType<JsonField> = z.lazy(() =>
-    z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(jsonValue), z.record(jsonValue)]),
-);
-const snapshot = z.object({
-    updatedElements: z.array(z.object({ id: z.string(), type: z.string() }).catchall(jsonValue)),
-    updatedConnections: z.array(z.object({ id: z.string() }).catchall(jsonValue)),
-    updatedTitle: z.string().trim().min(1),
-});
 
 class DiagramController {
 
@@ -62,13 +50,13 @@ class DiagramController {
     static updateDiagram = expressAsyncHandler(async (req: AuthenticatedRequest, res: Response)=>{
         const user = req.user;
         const {id} = req.params as { id: string };
-        const parsed = snapshot.safeParse(req.body);
-        if (!parsed.success) {
+        const parsed = parseSnapshotWrite(req.body);
+        if (!parsed) {
             res.status(400).json({ error: "A diagram title, elements and connections are required" });
             return;
         }
-        const { updatedElements, updatedConnections, updatedTitle } = parsed.data;
-        const updatedDiagram = await DiagramService.updateDiagram(user.id, id, updatedElements, updatedConnections, updatedTitle);
+        const { elements, connections, title } = parsed;
+        const updatedDiagram = await DiagramService.updateDiagram(user.id, id, elements, connections, title);
         if(!updatedDiagram){
             res.status(400).json({ error: "Failed to save diagram" });
             return;

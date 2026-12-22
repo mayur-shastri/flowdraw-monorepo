@@ -1,6 +1,6 @@
 import { useCanvasContext } from '../contexts/CanvasContext/CanvasContext';
 import { getRotatedCorners } from '../utils/geometry';
-import { DrawElement } from '../types';
+import { DrawElement, SelectionOutline } from '../types';
 import { defaultStyle } from '../constants';
 import { useRender } from './useRender/useRender';
 import { getConnectionHandlePositions } from '../utils/connectionHandles';
@@ -59,7 +59,7 @@ export function useDrawOnCanvas(canvasRef: React.RefObject<HTMLCanvasElement>, i
     const height = maxY - minY;
 
     if (selectedElementIds.length > 1) {
-      const pseudoSelectionElement: DrawElement = {
+      const pseudoSelectionElement: SelectionOutline = {
         id: 'selection-outline',
         type: 'selection-outline',
         x: minX,

@@ -274,7 +274,7 @@ describe("remapImportIds", () => {
       withConn,
       arrow("arr", "c1", { x: 100, y: 30 }, { x: 300, y: 30 }),
       { ...rect("f", 0, 0, 400, 400), type: "frame", children: ["a", "arr"], text: "g" } as DrawElement,
-      { ...rect("x", 0, 0), type: "selection-outline" } as DrawElement,
+      { ...rect("x", 0, 0), type: "opaque", sourceType: "future-widget", source: {} } as DrawElement,
     ];
     const conns = [conn("c1", "arr", "a", undefined)];
     const result = remapImportIds(els, conns, idFactory);

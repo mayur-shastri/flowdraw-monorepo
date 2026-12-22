@@ -1,8 +1,7 @@
 import { getUserFromSupabaseId } from "../utils/getUserFromSupabaseId";
 import prisma from "../utils/prismaClient";
 import { CustomError } from "../utils/CustomError";
-import type { Prisma } from "../../generated/prisma";
-import type { DiagramAccess } from "@flowdraw/core";
+import { preservesUnsupportedRecords, type DiagramAccess, type JsonObject } from "@flowdraw/core";
 
 async function findAccessibleDiagram(userId: string, diagramId: string) {
     const result = await prisma.diagram.findFirst({
@@ -101,11 +100,16 @@ class DiagramService {
     static updateDiagram = async (
         userSupabaseId: string,
         diagramId: string,
-        elements: Prisma.InputJsonArray,
-        connections: Prisma.InputJsonArray,
+        elements: JsonObject[],
+        connections: JsonObject[],
         title: string,
     ) => {
         const user = await getUserFromSupabaseId(userSupabaseId);
+        const stored = await findAccessibleDiagram(user.id, diagramId);
+        if (stored.accessLevel === "VIEW") throw new CustomError("You do not have permission to save this diagram", 403);
+        if (!preservesUnsupportedRecords(stored.elements, stored.connections, elements, connections)) {
+            throw new CustomError("Save would remove or change unsupported diagram records", 409);
+        }
         const [diagram] = await prisma.diagram.updateManyAndReturn({
             where: {
                 id: diagramId,

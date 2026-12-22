@@ -12,7 +12,7 @@
     "dev:backend": "pnpm --filter @flowdraw/backend dev",
     "dev:mcp": "pnpm --filter @flowdraw/mcp-server dev",
     "build": "pnpm -r build",
-    "build:frontend": "pnpm --filter @flowdraw/frontend build",
+    "build:frontend": "pnpm --filter @flowdraw/frontend... build",
     "build:backend": "pnpm --filter @flowdraw/backend... build",
     "build:mcp": "pnpm --filter @flowdraw/mcp-server... build",
     "test": "pnpm -r test",

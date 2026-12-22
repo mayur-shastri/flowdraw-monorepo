@@ -11,7 +11,7 @@ ARG VITE_BACKEND_URL
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_PUBLISHABLE_KEY
 RUN test -n "$VITE_BACKEND_URL" && test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
-RUN pnpm --filter @flowdraw/frontend build
+RUN pnpm --filter @flowdraw/frontend... build
 
 FROM caddy:2-alpine
 COPY --from=build /repo/apps/frontend/dist /srv

@@ -1,3 +1,4 @@
+import { encodeElement, normalizeElement } from "@flowdraw/core/diagram";
 import { useCallback, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -34,12 +35,15 @@ export function useDiagramSave() {
         }
         axios.defaults.headers.common["Authorization"] =
           `Bearer ${session.access_token}`;
+        const cachedElements = getItemLocalStorage(`${currentDiagramId}_elements`);
+        const updatedElements = Array.isArray(cachedElements) ? cachedElements.map(value => {
+          const element = normalizeElement(value);
+          return element ? encodeElement(element) : value;
+        }) : cachedElements;
         const response = await axios.patch(
           `${import.meta.env.VITE_BACKEND_URL}/diagrams/${currentDiagramId}/update`,
           {
-            updatedElements: getItemLocalStorage(
-              `${currentDiagramId}_elements`
-            ),
+            updatedElements,
             updatedConnections: getItemLocalStorage(
               `${currentDiagramId}_connections`
             ),
@@ -54,7 +58,7 @@ export function useDiagramSave() {
         return true;
       } catch (err: unknown) {
         const message =
-          (err as { response?: { data?: { message?: string } } })?.response
+          (err as { response?: { data?: { message?: string; error?: string } } })?.response
             ?.data?.message || "Failed to save diagram";
         toast.error(message);
         return false;

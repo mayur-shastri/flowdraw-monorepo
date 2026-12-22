@@ -1,132 +1,9 @@
-export type Point = {
-  x: number;
-  y: number;
-};
-
-export type ElementType = 'selection' | 'freedraw' | 'rectangle' | 'ellipse' | 'arrow' | 'line' | 'diamond' | 'rhombus' | 'eraser' | 'text' | 'selection-outline' | 'icon' | 'frame';
-
-export type ElementStyle = {
-  strokeColor: string;
-  backgroundColor: string;
-  strokeWidth: number;
-  fillStyle: 'solid' | 'hachure';
-  opacity: number;
-  fontSize?: number;
-  fontFamily?: string;
-  textAlign?: 'left' | 'center' | 'right';
-  text?: string;
-  cornerRadius?: number;
-};
-
-export type ElementBase = {
-  id: string;
-  type: ElementType;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  angle: number;
-  style: ElementStyle;
-  isSelected: boolean;
-  text?: string;
-  isMarkedForDeletion?: boolean;
-  connectionIds: string[];
-  version: number;
-  isDeleted: boolean;
-  versionNonce: number;
-};
-
-export type FreedrawElement = ElementBase & {
-  type: 'freedraw';
-  points: Point[];
-};
-
-export type RectangleElement = ElementBase & {
-  type: 'rectangle';
-};
-
-export type EllipseElement = ElementBase & {
-  type: 'ellipse';
-};
-
-export type ArrowElement = ElementBase & {
-  type: 'arrow';
-  startPoint: Point;
-  endPoint: Point;
-  connectionId: string;
-  startSide: 'top' | 'bottom' | 'left' | 'right' | null;
-  endSide: 'top' | 'bottom' | 'left' | 'right' | null;
-  direction: 'up' | 'right' | 'down' | 'left';
-  /** Pinned intermediate routing points (absolute canvas coords). User
-   *  intent: preserved across node moves, spliced into the routed path. */
-  waypoints?: Point[];
-  /** Routing style; defaults to 'orthogonal' when absent. */
-  routing?: 'orthogonal' | 'straight' | 'curved';
-  /** Draw an arrowhead at the start too (bidirectional relationship). */
-  startArrow?: boolean;
-  /** Line pattern; defaults to 'solid' when absent. */
-  lineStyle?: 'solid' | 'dashed' | 'dotted';
-};
-
-export type LineElement = ElementBase & {
-  type: 'line';
-  startPoint: Point;
-  endPoint: Point;
-  /** Line pattern; defaults to 'solid' when absent. */
-  lineStyle?: 'solid' | 'dashed' | 'dotted';
-};
-
-export type DiamondElement = ElementBase & {
-  type: 'diamond';
-};
-
-export type RhombusElement = ElementBase & {
-  type: 'rhombus';
-};
-
-export type TextElement = ElementBase & {
-  type: 'text';
-  text: string;
-};
-
-/**
- * A technology component from the library (Phase 2). `icon` is the stable
- * registry id (src/icons/techIcons.ts); the human-readable caption lives in
- * `text` like every other element. Optional `meta` carries future
- * machine-readable annotations without touching the render path.
- */
-export type IconElement = ElementBase & {
-  type: 'icon';
-  icon: string;
-  meta?: Record<string, string | number | boolean>;
-};
-
-/**
- * A visual boundary container (VPC, subnet, availability zone, service
- * group...). The title lives in `text`; `children` holds member element ids.
- * Members move with the frame; deleting a frame keeps its members.
- */
-export type FrameElement = ElementBase & {
-  type: 'frame';
-  children: string[];
-};
-
-export type SelectionOutline = ElementBase & {
-  type: 'selection-outline';
-}
-
-export type DrawElement =
-  | FreedrawElement
-  | RectangleElement
-  | EllipseElement
-  | ArrowElement
-  | LineElement
-  | DiamondElement
-  | RhombusElement
-  | TextElement
-  | IconElement
-  | FrameElement
-  | SelectionOutline;
+import type { Point, ElementType as DomainType, DrawElement as DomainElement } from "@flowdraw/core/diagram";
+import type { ElementBase, TextElement, Connection } from "@flowdraw/core/diagram";
+export type { Point, ElementStyle, ElementBase, FreedrawElement, RectangleElement, EllipseElement, ArrowElement, LineElement, DiamondElement, RhombusElement, TextElement, IconElement, FrameElement, OpaqueElement, Connection } from "@flowdraw/core/diagram";
+export type ElementType = DomainType | 'selection' | 'eraser' | 'selection-outline';
+export type SelectionOutline = Omit<ElementBase, 'type'> & { type: 'selection-outline' };
+export type DrawElement = DomainElement;
 
 export type ToolOption = {
   type: ElementType;
@@ -194,25 +71,6 @@ export interface ArrowPoint {
   elementId?: string;
   point: Point;
 }
-
-export type Connection = {
-  id: string;
-  startElementId?: string;
-  endElementId?: string;
-  startAngle?: number; // Angle from start element's center
-  endAngle?: number;   // Angle from end element's center
-  arrowElementId: string; // Optional reference to visual arrow
-  version: number;
-  isDeleted: boolean;
-  versionNonce: number; // a random number between 0 and 1
-};
-
-export type DropdownButtonProps = {
-  content: string;
-  handleClick: () => void;
-  color: string;
-  icon: 'user' | 'settings' | 'logout' | 'layers' | 'star' | 'clock' | 'share-2' | 'invitations';
-};
 
 export interface Invitation {
   id: string;

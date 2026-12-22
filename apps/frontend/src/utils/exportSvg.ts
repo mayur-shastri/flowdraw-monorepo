@@ -6,7 +6,7 @@ import { iconGlyphBox } from "../hooks/useRender/renderIcon";
 
 /**
  * Standalone SVG export for documentation and presentations. Pure string
- * building — no canvas, no DOM — so fixtures and tests can verify output
+ * building â€” no canvas, no DOM â€” so fixtures and tests can verify output
  * headlessly. Mirrors the canvas renderers (same paths, anchors, labels).
  */
 
@@ -128,6 +128,9 @@ export function exportDiagramSvg(
     const stroke = hexColor(el.style.strokeColor, "#1e1e1e");
     const w = el.style.strokeWidth || 2;
     switch (el.type) {
+      case "opaque":
+        parts.push(`<rect x="${el.x}" y="${el.y}" width="${Math.max(40, el.width)}" height="${Math.max(24, el.height)}" fill="none" stroke="${stroke}" stroke-dasharray="5 4"/>`);
+        break;
       case "rectangle":
         parts.push(
           `<rect x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" rx="8" fill="${shapeFill(el)}" stroke="${stroke}" stroke-width="${w}"/>`

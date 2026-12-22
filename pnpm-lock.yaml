@@ -71,6 +71,9 @@ importers:
 
   apps/frontend:
     dependencies:
+      '@flowdraw/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@supabase/auth-ui-react':
         specifier: ^0.4.7
         version: 0.4.7(@supabase/supabase-js@2.120.1)

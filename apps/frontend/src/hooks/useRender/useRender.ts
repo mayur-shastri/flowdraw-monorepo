@@ -1,5 +1,5 @@
 import { useCanvasContext } from "../../contexts/CanvasContext/CanvasContext";
-import { ArrowElement, DrawElement, FrameElement, FreedrawElement, IconElement, LineElement, TextElement } from "../../types";
+import { ArrowElement, DrawElement, FrameElement, FreedrawElement, IconElement, LineElement, SelectionOutline, TextElement } from "../../types";
 import { renderArrow } from "./renderArrow";
 import { renderDiamond } from "./renderDiamond";
 import { renderEllipse } from "./renderEllipse";
@@ -18,12 +18,16 @@ export const useRender = () => {
 
     const renderElement = (
         ctx: CanvasRenderingContext2D,
-        element: DrawElement,
+        element: DrawElement | SelectionOutline,
         multiSelectionFlag: boolean) => {
         // If element is marked for lazy deletion, dont render it
         if(element.isDeleted) return;
+        if (element.type === "selection-outline") {
+            drawSelectionOutline(ctx, { ...element, type: "rectangle" }, multiSelectionFlag, connections, elements);
+            return;
+        }
         const { style } = element;
-        const isSelected = element.type === 'selection-outline' || selectedElementIds.includes(element.id);
+        const isSelected = selectedElementIds.includes(element.id);
 
         ctx.strokeStyle = style.strokeColor;
         ctx.fillStyle = style.backgroundColor;
@@ -69,6 +73,10 @@ export const useRender = () => {
                 break;
             case 'icon':
                 renderIcon(ctx, element as IconElement);
+                break;
+            case 'opaque':
+                ctx.setLineDash([5, 4]);
+                ctx.strokeRect(element.x, element.y, Math.max(40, element.width), Math.max(24, element.height));
                 break;
             case 'frame':
                 renderFrame(ctx, element as FrameElement);

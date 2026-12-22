@@ -44,6 +44,7 @@ function drawElement(ctx: CanvasRenderingContext2D, original: DrawElement, snaps
     ctx.translate(-x - width / 2, -y - height / 2);
   }
   switch (element.type) {
+    case "opaque": ctx.setLineDash([5, 4]); ctx.strokeRect(x, y, Math.max(40, width), Math.max(24, height)); break;
     case "arrow": renderArrow(ctx, element, snapshot.connections, snapshot.elements); break;
     case "frame": renderFrame(ctx, element, ink ? paper : undefined); break;
     case "freedraw": renderFreedraw(ctx, element); break;
