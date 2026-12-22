@@ -1,25 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { normalizeConnection, normalizeElement } from "./legacyNormalize";
-import { mergeElements } from "../webrtc/mergeElements";
-
-const store = new Map<string, string>();
-
-beforeEach(() => {
-  store.clear();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-  });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("legacy normalization", () => {
   it("fills defaults for pre-enrichment elements", () => {
@@ -47,14 +27,11 @@ describe("legacy normalization", () => {
     expect(normalizeConnection(null)).toBeNull();
   });
 
-  it("merges legacy payloads without throwing", () => {
-    const legacy = [
-      { id: "old", type: "rectangle", x: 1, y: 2, width: 10, height: 10 },
-      null,
-    ] as unknown as Parameters<typeof mergeElements>[1];
-    const merged = mergeElements([], legacy, "d1");
-    expect(merged).toHaveLength(1);
-    expect(merged[0].id).toBe("old");
-    expect(merged[0].style).toBeTruthy();
+  it("loads legacy arrays with mixed malformed records", () => {
+    const legacy = [{ id: "old", type: "rectangle", x: 1, y: 2, width: 10, height: 10 }, null];
+    const elements = legacy.map(normalizeElement).filter(Boolean);
+    expect(elements).toHaveLength(1);
+    expect(elements[0]?.id).toBe("old");
+    expect(elements[0]?.style).toBeTruthy();
   });
 });

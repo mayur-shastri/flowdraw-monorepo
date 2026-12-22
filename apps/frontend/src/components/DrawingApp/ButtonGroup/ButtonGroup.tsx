@@ -9,7 +9,6 @@ import axios from "axios";
 import GradientButton from "../../Buttons/GradientButton";
 import { exportDiagramSvg } from "../../../utils/exportSvg";
 import { generateId } from "../../../utils/helpers";
-import { useDiagramSave } from "../../../hooks/useDiagramSave";
 
 const accessLevels = [
   { value: "VIEW", label: "Viewer" },
@@ -24,6 +23,9 @@ type ButtonGroupProps = {
     inviteOpen?: boolean;
     canEdit: boolean;
     canShare: boolean;
+    onSave: () => Promise<boolean>;
+    onRename: (title: string) => Promise<boolean>;
+    saving: boolean;
     onInviteOpenChange?: (open: boolean) => void;
 };
 
@@ -34,6 +36,9 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
   onInviteOpenChange,
   canEdit,
   canShare,
+  onSave,
+  onRename,
+  saving,
 }) => {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -51,7 +56,6 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
   // Save modal state/logic
   const [showSave, setShowSave] = useState(false);
   const [newTitle, setNewTitle] = useState(diagramTitle ?? "");
-  const { save, saving } = useDiagramSave();
 
   const { currentDiagramId } = useDiagramContext();
   const { elements, connections, applyOperations, setSelectedElementIds } =
@@ -154,15 +158,15 @@ const ButtonGroup: React.FC<ButtonGroupProps> = ({
     };
   }, [menuOpen]);
 
-  // Save logic lives in useDiagramSave so the header shares one code path.
   const doSave = useCallback(async () => {
     if (!canEdit) return;
-    const ok = await save(newTitle);
+    if (!await onRename(newTitle)) return;
+    const ok = await onSave();
     if (ok) {
       setShowSave(false);
       setNewTitle("");
     }
-  }, [save, newTitle, canEdit]);
+  }, [canEdit, onSave, onRename, newTitle]);
 
   // Invite logic
   const handleInviteSubmit = async (e: React.FormEvent) => {

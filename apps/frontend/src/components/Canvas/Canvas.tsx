@@ -6,9 +6,7 @@ import { useDrawOnCanvas } from '../../hooks/useDrawOnCanvas';
 import { useCursorUtils } from '../../hooks/useCursorUtils';
 import { useCanvasContext } from '../../contexts/CanvasContext/CanvasContext';
 import { defaultStyle } from '../../constants';
-import { Connection } from '../../types';
-import { useWebRTC } from '../../hooks/useWebRTC';
-import { renderPeerStates } from '../../hooks/useRender/renderPeerStates';
+import type { Presence } from "../../collaboration/session";
 import PeerCursor from '../DrawingApp/PeerCursor/PeerCursor';
 import { drawCurrentElement } from '../../utils/drawCurrentElement';
 import { getTechIcon } from '../../icons/techIcons';
@@ -30,14 +28,12 @@ import ContextMenu, { MENU_DIVIDER, type ContextMenuItem } from '../ContextMenu'
 type CanvasProps = {
   canEdit: boolean;
   isPanning: boolean;
-  peerCanEditRef: React.MutableRefObject<Record<string, boolean>>;
-  channelVersion: number;
-  committed: { elements: DrawElement[]; connections: Connection[] };
-  setPeerElements: React.Dispatch<React.SetStateAction<DrawElement[]>>;
-  setPeerConnections: React.Dispatch<React.SetStateAction<Connection[]>>;
+  peers: Presence[];
+  committed: { elements: DrawElement[]; connections: import('@flowdraw/core/diagram').Connection[] };
+  onCursor: (x: number, y: number) => void;
 };
 
-const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, channelVersion, committed, setPeerElements, setPeerConnections }) => {
+const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peers, onCursor, committed }) => {
 
   const {
     elements,
@@ -91,7 +87,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
   const { redrawCanvas } = useDrawOnCanvas(canvasRef, isDrawing, currentElement);
   const { updateCursor, checkResizeHandle, checkRotateHandle, findElementAtPosition } = useCursorUtils(canvasRef);
 
-  const { peerStates, setMyState } = useWebRTC({ currentElement, committed, isDrawing, canEdit, peerCanEditRef, channelVersion, setPeerElements, setPeerConnections });
 
   const handleContextMenu = (event: React.MouseEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -450,9 +445,7 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
   const handleMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const currentPoint = getCoordinates(event);
 
-    setMyState((prev) => {
-      return prev ? { ...prev, cursorPosition: currentPoint } : null;
-    });
+    onCursor(currentPoint.x, currentPoint.y);
     if (!canEdit) return;
 
 
@@ -833,19 +826,6 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
     };
   }, []);
 
-  useEffect(() => {
-    function peerStateRenderer() {
-
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (!ctx) return;
-      renderPeerStates(peerStates, canvasRef, panOffset, scale);
-    }
-
-    peerStateRenderer();
-
-  }, [peerStates]);
-
   return (
     <>
 
@@ -873,13 +853,13 @@ const Canvas: React.FC<CanvasProps> = ({ canEdit, isPanning, peerCanEditRef, cha
       )}
 
       {
-        peerStates.map((peer) => {
+        peers.filter(peer => peer.x !== undefined && peer.y !== undefined).map((peer) => {
           return (
             <PeerCursor
-              key={peer.peerId}
-              position={peer.cursorPosition}
-              name={peer.peerName}
-              color={peer.peerColor}
+              key={peer.id}
+              position={{ x: peer.x! * scale + panOffset.x, y: peer.y! * scale + panOffset.y }}
+              name={peer.name}
+              color={peer.color}
             />
           );
         })

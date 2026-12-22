@@ -10,7 +10,7 @@ import {
 import { useAuthContext } from "../../contexts/AuthContext/AuthContext";
 import Brand from "../Brand";
 
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
+export type SaveStatus = "idle" | "dirty" | "syncing" | "saving" | "saved" | "error";
 
 interface EditorHeaderProps {
   /** Extra actions rendered at the right edge (e.g. overflow menu). */
@@ -30,6 +30,8 @@ interface EditorHeaderProps {
 
 function statusLabel(status: SaveStatus): string {
   switch (status) {
+    case "syncing": return "Syncing changes";
+    case "dirty": return "Unsaved changes";
     case "saving":
       return "Saving…";
     case "saved":

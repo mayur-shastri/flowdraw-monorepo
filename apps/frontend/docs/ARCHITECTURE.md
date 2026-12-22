@@ -16,8 +16,7 @@
   (also mirrored to localStorage and the backend `Json` column). Every drag
   tick pushes an entry — undo works but is noisy; **history coalescing is the
   recommended next fix**.
-- **Collab**: WebRTC data channels (peer cursors + full element snapshots);
-  signaling over websocket, TURN configured server-side.
+- **Collab**: Socket.IO revisions and sparse patches, optimistic editing, and IndexedDB recovery. See [Phase 2C](../../../docs/PHASE-2C.md).
 - **AI**: prompt-to-diagram modal (`AIFlowModal`) + preview; untouched by
   this work. New element types flow through the same arrays, so AI output
   stays compatible as long as it emits known types.

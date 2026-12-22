@@ -52,12 +52,6 @@ export interface CanvasProps {
     height: number;
     isActive: boolean;
   } | null>>;
-  peerConnectionsRef : React.RefObject<Record<string, RTCPeerConnection>>;
-  dataChannelsRef: React.RefObject<Record<string, RTCDataChannel>>;
-  peerIdRef : React.RefObject<string | null>;
-  lastMousePos : Point;
-  peerNameRef : React.RefObject<string | null>;
-  peerColorRef : React.RefObject<string | null>;
 }
 
 export type ResizeDirection = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw' | 'start' | 'end' | null;

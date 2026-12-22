@@ -1,6 +1,6 @@
-import { validateDocument, type ApplyResult, type DiagramOperation, type AlignMode, type DistributeMode } from "@flowdraw/core/diagram";
+import { type ApplyResult, type DiagramOperation, type AlignMode, type DistributeMode } from "@flowdraw/core/diagram";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ElementType, ArrowPoint, DrawElement, Connection, Point, ElementStyle } from "../types";
+import { ElementType, ArrowPoint, DrawElement, Point, ElementStyle } from "../types";
 import { useElementOperations } from "../hooks/useElementOperations";
 import { CanvasProvider } from "../contexts/CanvasContext/CanvasProvider";
 import Canvas from "../components/Canvas/Canvas";
@@ -12,12 +12,8 @@ import { buildContextRefs, mergeContextRefs } from "../assistant/contextRefs";
 import type { AssistantContextRef } from "../assistant/types";
 import Toolbar from "../components/Toolbar/Toolbar";
 import ZoomPanel from "../components/ZoomPanel";
-import { getItemLocalStorage } from "../utils/localStorage";
-import { normalizeConnection, normalizeElement } from "../utils/legacyNormalize";
-import { diagramRequestTimeout, getSessionForLoad, readDiagramArrays } from "../utils/diagramLoading";
 import { useDiagramContext } from "../contexts/DiagramContext/DiagramContext";
 import { useNavigate } from "react-router-dom";
-import { useWebsocketSignaling } from "../hooks/useWebsocketSignaling";
 import ButtonGroup from "../components/DrawingApp/ButtonGroup/ButtonGroup";
 import { EditorHeader } from "../components/EditorShell/EditorHeader";
 import type { SaveStatus } from "../components/EditorShell/EditorHeader";
@@ -34,60 +30,31 @@ import {
 } from "../editor/layout";
 import type { SidePanelId } from "../editor/layout";
 import { useDiagramHistory } from "../hooks/useDiagramHistory";
-import { useDiagramSave } from "../hooks/useDiagramSave";
 import { useAppearance } from "../utils/appearance";
 import { workspaceApi, workspaceError } from "../utils/workspaceApi";
 import { toast } from "sonner";
-import axios from "axios";
 import Loading from "./Loading";
-import { mergeElements } from "../webrtc/mergeElements";
-import { mergeConnections } from "../webrtc/mergeConnections";
-
-// TODO:
-// 1. Add support for UML Diagrams
-// 2. Fix webrtc bugs
-// 3. Fix arrow stuff
 
 function DrawingApp() {
 
     const { currentDiagramId } = useDiagramContext();
     const navigate = useNavigate();
 
-    const { peerConnectionsRef, peerIdRef, dataChannelsRef, peerColorRef, peerNameRef, peerCanEditRef, channelVersion } = useWebsocketSignaling();
-
-    const [loading, setLoading] = useState<boolean>(true);
     const [loadAttempt, setLoadAttempt] = useState(0);
-    const [loadIssue, setLoadIssue] = useState<"cached" | "unavailable" | null>(null);
+    const { view, preview, dispatch, stepHistory, beginGesture, endGesture, showGesture, showErasure,
+        save: saveDiagram, onCursor, exportRecovery, clearRecovery } = useDiagramHistory(currentDiagramId, loadAttempt);
+    const elements = useMemo(() => [...view.document?.elements ?? []], [view.document?.elements]);
+    const connections = useMemo(() => [...view.document?.connections ?? []], [view.document?.connections]);
+    const loading = view.connection === "joining" && !view.document;
 
-    const initializeElements = () => {
-        if (!currentDiagramId) return [];
-        const stored = getItemLocalStorage(`${currentDiagramId}_elements`);
-        return Array.isArray(stored)
-            ? stored.map(normalizeElement).filter((el): el is DrawElement => el !== null)
-            : [];
-    };
-
-    const initializeConnections = () => {
-        if (!currentDiagramId) return [];
-        const stored = getItemLocalStorage(`${currentDiagramId}_connections`);
-        return Array.isArray(stored)
-            ? stored.map(normalizeConnection).filter((conn): conn is Connection => conn !== null)
-            : [];
-    };
-
-    const {
-        elements, connections, receiveElements, receiveConnections, preview,
-        undoStack, redoStack, stepHistory, resetHistory,
-        dispatch, beginGesture, endGesture, showGesture, showErasure,
-    } = useDiagramHistory(currentDiagramId);
     const [libraryOpen, setLibraryOpen] = useState(false);
 
     // Editor shell state: panel layout persists across reloads; canvas
     // state (zoom, pan, selection, diagram) is untouched by shell changes.
     const [layout, setLayout] = useState(loadLayout);
     const [appearance, setAppearance] = useAppearance();
-    const [accessLevel, setAccessLevel] = useState<"OWNER" | "EDIT" | "VIEW" | null>(null);
-    const canEdit = accessLevel === "OWNER" || accessLevel === "EDIT";
+    const accessLevel = view.role;
+    const canEdit = view.connection !== "revoked" && (accessLevel === "OWNER" || accessLevel === "EDIT");
     const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
     const [inviteOpen, setInviteOpen] = useState(false);
     // Assistant context + slash picker (Phase C). Refs hold stable entity
@@ -95,9 +62,10 @@ function DrawingApp() {
     const [contextRefs, setContextRefs] = useState<AssistantContextRef[]>([]);
     const [slashPos, setSlashPos] = useState<{ x: number; y: number } | null>(null);
     const cursorRef = useRef({ x: 0, y: 0 });
-    const { save: saveDiagram, saving: savingDiagram } = useDiagramSave();
+    const savingDiagram = saveStatus === "saving";
 
     const [diagramTitle, setDiagramTitle] = useState<string | null>(null);
+    useEffect(() => setDiagramTitle(view.title ?? null), [view.title]);
 
     const [activeTool, setActiveTool] = useState<ElementType>('selection');
     const [selectedElementIds, setSelectedElementIds] = useState<string[]>([]);
@@ -142,13 +110,11 @@ function DrawingApp() {
     }, [canEdit, dispatch]);
     const handleUndo = useCallback(() => {
         if (!canEdit) return;
-        const result = stepHistory("undo");
-        if (result && !result.ok) toast.error(result.errors[0].message);
+        stepHistory("undo");
     }, [canEdit, stepHistory]);
     const handleRedo = useCallback(() => {
         if (!canEdit) return;
-        const result = stepHistory("redo");
-        if (result && !result.ok) toast.error(result.errors[0].message);
+        stepHistory("redo");
     }, [canEdit, stepHistory]);
 
     const {
@@ -201,21 +167,31 @@ function DrawingApp() {
     }, [layout]);
 
     const handleSave = useCallback(async () => {
-        if (!canEdit) return;
+        if (!canEdit || savingDiagram) return false;
         setSaveStatus("saving");
-        const ok = await saveDiagram(diagramTitle ?? "");
-        setSaveStatus(ok ? "saved" : "error");
-    }, [saveDiagram, diagramTitle, canEdit]);
+        try {
+            const ok = await saveDiagram();
+            setSaveStatus(ok ? "saved" : "error");
+            return ok;
+        } catch (error) {
+            toast.error(workspaceError(error));
+            setSaveStatus("error");
+            return false;
+        }
+    }, [saveDiagram, savingDiagram, canEdit]);
 
     const handleRename = useCallback(async (title: string) => {
-        if (!canEdit || !currentDiagramId || title.trim() === (diagramTitle ?? "")) return;
+        if (!canEdit || !currentDiagramId) return false;
+        if (title.trim() === (diagramTitle ?? "")) return true;
         try {
             const updated = await workspaceApi<{ title: string }>(`/diagrams/workspace/${encodeURIComponent(currentDiagramId)}/title`, {
                 method: "PATCH", data: { title },
             });
             setDiagramTitle(updated.title);
+            return true;
         } catch (error) {
             toast.error(workspaceError(error));
+            return false;
         }
     }, [currentDiagramId, diagramTitle, canEdit]);
 
@@ -418,79 +394,6 @@ function DrawingApp() {
     }, [isPanning]);
 
     useEffect(() => {
-        const controller = new AbortController();
-        const cachedElements = initializeElements();
-        const cachedConnections = initializeConnections();
-        const getDiagramFromDatabase = async () => {
-            try {
-                if (!currentDiagramId) {
-                    navigate("/dashboard", { replace: true });
-                    return;
-                }
-                const { data: { session }, error: sessionError } = await getSessionForLoad();
-                if (controller.signal.aborted) return;
-                if (sessionError) throw sessionError;
-                if (!session) {
-                    navigate("/auth", { replace: true });
-                    return;
-                }
-                const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/diagrams/get/${encodeURIComponent(currentDiagramId)}`, {
-                    signal: controller.signal,
-                    timeout: diagramRequestTimeout,
-                    headers: { Authorization: "Bearer " + session.access_token },
-                });
-                if (controller.signal.aborted) return;
-
-                const data = res.data && typeof res.data === "object" ? res.data : null;
-                if (!data || !["OWNER", "EDIT", "VIEW"].includes(data.accessLevel)) {
-                    throw new Error("Unexpected diagram payload");
-                }
-                const { elements, connections, diagnostics: decodeIssues } = readDiagramArrays(data.elements, data.connections);
-
-                receiveElements((prev: DrawElement[]): DrawElement[] => {
-                    const mergedElements = mergeElements(data.accessLevel === "VIEW" ? [] : prev, elements, currentDiagramId);
-                    return mergedElements;
-                });
-
-                receiveConnections((prev: Connection[]): Connection[] => {
-                    const mergedConnections = mergeConnections(data.accessLevel === "VIEW" ? [] : prev, connections, currentDiagramId);
-                    return mergedConnections;
-                });
-
-                if (decodeIssues.length) {
-                    toast.warning("Some saved records could not be displayed. Saving cannot remove them.");
-                }
-                const diagnostics = validateDocument({ schemaVersion: 1, title: data.title ?? "", elements, connections });
-                if (diagnostics.some(issue => ["multiple-parents", "containment-cycle", "invalid-member"].includes(issue.code))) {
-                    toast.warning("This diagram contains legacy frame memberships. They were preserved.");
-                }
-                setAccessLevel(data.accessLevel);
-                setDiagramTitle(typeof data.title === "string" ? data.title : null);
-            } catch (error) {
-                if (controller.signal.aborted) return;
-                const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-                if (status === 401 || status === 403 || status === 404) {
-                    toast.error("You do not have access to this diagram");
-                    navigate("/dashboard");
-                    return;
-                }
-                setLoadIssue(cachedElements.length || cachedConnections.length ? "cached" : "unavailable");
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        };
-
-        setAccessLevel(null);
-        setLoading(true);
-        setLoadIssue(null);
-        resetHistory();
-        receiveElements(cachedElements);
-        receiveConnections(cachedConnections);
-        void getDiagramFromDatabase();
-        return () => controller.abort();
-    }, [currentDiagramId, loadAttempt, navigate, resetHistory, receiveElements, receiveConnections]);
-
-    useEffect(() => {
         const trackCursor = (e: MouseEvent) => {
             cursorRef.current = { x: e.clientX, y: e.clientY };
         };
@@ -558,9 +461,9 @@ function DrawingApp() {
     ]);
 
     return (
-        loading ? <Loading /> : loadIssue === "unavailable" ? (
+        loading ? <Loading /> : (view.connection === "revoked" || !view.document) ? (
             <main className="mx-auto max-w-md p-8">
-                <p role="alert">Could not load this diagram. Try again or return to your drawings.</p>
+                <p role="alert">{view.issue ?? "Could not load this diagram. Try again or return to your drawings."}</p>
                 <button type="button" className="mt-4 underline" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button>
                 <button type="button" className="ml-4 underline" onClick={() => navigate("/dashboard")}>Back to drawings</button>
             </main>
@@ -592,24 +495,20 @@ function DrawingApp() {
                     arrowEndPoint,
                     setArrowEndPoint,
                     connections: preview ? [...preview.connections] : connections,
-                    peerConnectionsRef,
-                    dataChannelsRef,
-                    peerIdRef,
-                    lastMousePos,
-                    peerColorRef,
-                    peerNameRef
                 }}
             >
                 <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-gray-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-                    {loadIssue === "cached" && (
+                    {(view.issue || view.connection !== "ready" || view.held > 0) && (
                         <div role="status" className="bg-amber-100 px-4 py-2 text-sm text-amber-950">
-                            Showing the local copy while the server is unavailable.
-                            <button type="button" className="ml-2 underline" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button>
+                            {view.issue ?? (view.connection === "ready" ? "Some edits need review." : "Offline. Edits stay in this browser until synchronization resumes.")}
+                            <button type="button" className="ml-2 underline" onClick={exportRecovery}>Export recovery</button>
+                            {view.connection === "ready" && (view.held > 0 || view.issue) &&
+                                <button type="button" className="ml-2 underline" onClick={() => { if (!view.held || window.confirm("Discard the locally held edits? Export a recovery copy first if needed.")) clearRecovery(); }}>Dismiss recovery</button>}
                         </div>
                     )}
                     <EditorHeader
                         diagramTitle={diagramTitle}
-                        saveStatus={saveStatus}
+                        saveStatus={savingDiagram || saveStatus === "error" ? saveStatus : view.pending ? "syncing" : view.dirty ? "dirty" : "saved"}
                         saving={savingDiagram}
                         canEdit={canEdit}
                         canShare={accessLevel === "OWNER"}
@@ -620,14 +519,27 @@ function DrawingApp() {
                         onToggleInspector={() => setLayout(prev => ({ ...prev, inspectorOpen: !prev.inspectorOpen }))}
                         onResetLayout={() => setLayout(resetLayout())}
                         trailing={
-                            <ButtonGroup
-                                embedded
-                                diagramTitle={diagramTitle}
-                                inviteOpen={inviteOpen}
-                                canEdit={canEdit}
-                                canShare={accessLevel === "OWNER"}
-                                onInviteOpenChange={setInviteOpen}
-                            />
+                            <>
+                                <div aria-label="Online collaborators" className="hidden items-center gap-1 sm:flex">
+                                    {view.peers.map(peer => (
+                                        <span key={peer.id} title={peer.name} className="rounded-full border px-2 py-1 text-xs"
+                                            style={{ borderColor: peer.color }}>
+                                            {peer.name.slice(0, 24)}
+                                        </span>
+                                    ))}
+                                </div>
+                                <ButtonGroup
+                                    embedded
+                                    diagramTitle={diagramTitle}
+                                    inviteOpen={inviteOpen}
+                                    canEdit={canEdit}
+                                    canShare={accessLevel === "OWNER"}
+                                    onSave={handleSave}
+                                    onRename={handleRename}
+                                    saving={savingDiagram}
+                                    onInviteOpenChange={setInviteOpen}
+                                />
+                            </>
                         }
                     />
                     <div className="flex min-h-0 flex-1">
@@ -675,8 +587,8 @@ function DrawingApp() {
                                 )}
                                 {layout.activePanel === "history" && (
                                     <HistoryPanel
-                                        undoDepth={undoStack.length}
-                                        redoDepth={redoStack.length}
+                                        undoDepth={view.undo}
+                                        redoDepth={view.redo}
                                         onUndo={handleUndo}
                                         onRedo={handleRedo}
                                     />
@@ -691,9 +603,7 @@ function DrawingApp() {
                             </aside>
                         )}
                         <div className="relative min-w-0 flex-1 bg-white">
-                            <Canvas canEdit={canEdit} peerCanEditRef={peerCanEditRef} channelVersion={channelVersion}
-                                isPanning={isPanning} committed={{ elements, connections }}
-                                setPeerElements={receiveElements} setPeerConnections={receiveConnections} />
+                            <Canvas canEdit={canEdit} isPanning={isPanning} peers={view.peers} onCursor={onCursor} committed={{ elements, connections }} />
                             <LibraryFlyout
                                 open={canEdit && libraryOpen}
                                 pinned={layout.libraryPinned}
@@ -718,8 +628,8 @@ function DrawingApp() {
                             {canEdit && <CanvasUndoRedo
                                 onUndo={handleUndo}
                                 onRedo={handleRedo}
-                                canUndo={undoStack.length > 0}
-                                canRedo={redoStack.length > 0}
+                                canUndo={view.undo > 0}
+                                canRedo={view.redo > 0}
                             />}
                             <ZoomPanel />
                         </div>

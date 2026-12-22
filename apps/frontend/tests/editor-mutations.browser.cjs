@@ -4,6 +4,10 @@ const path = require("node:path");
 const { createServer } = require("vite");
 const { chromium } = require(process.env.FLOWDRAW_PLAYWRIGHT_MODULE ?? "playwright");
 const root = path.resolve(__dirname, "..");
+const backend = require("node:module").createRequire(path.resolve(root, "../backend/package.json"));
+const { Server } = backend("socket.io");
+const { MutationCoordinator } = require("../../backend/dist/collaboration/coordinator");
+const { decodeDiagram } = backend("@flowdraw/core");
 
 async function main() {
   process.chdir(root);
@@ -26,6 +30,27 @@ async function main() {
     }
     res.end(JSON.stringify(req.url === "/users/profile" ? { name: "Fixture" } : { invitations: [] }));
   });
+  let state;
+  const io = new Server(server);
+  const coordinator = new MutationCoordinator({
+    get: async () => structuredClone(state ?? null),
+    put: async (_id, expected, next) => {
+      assert.equal(state?.stamp ?? null, expected);
+      state = structuredClone(next);
+      return true;
+    },
+    remove: async () => { state = undefined; },
+  }, {
+    read: async () => ({ title: "Saved architecture", role: "OWNER", saved: null,
+      load: async () => decodeDiagram({ title: "Saved architecture", elements: [element, frame, member] }).document }),
+    write: async () => true,
+  }, (_id, event) => io.emit("collab:" + event.type, event.value));
+  io.on("connection", socket => {
+    socket.on("collab:join", async (request, reply) => reply({ ok: true,
+      value: await coordinator.join("fixture", "saved", request.stream, () => {}, request.witness), peers: [] }));
+    socket.on("collab:probe", async reply => reply({ ok: true, value: await coordinator.probe("fixture", "saved") }));
+    socket.on("collab:mutate", async (request, reply) => reply(await coordinator.mutate("fixture", request)));
+  });
   const browser = await chromium.launch({ executablePath: process.env.FLOWDRAW_CHROME });
   try {
     const context = await browser.newContext({ deviceScaleFactor: 2, colorScheme: "dark", viewport: {width: 1600, height: 1000} });
@@ -42,7 +67,10 @@ async function main() {
     const undo = page.getByRole("button", {name: "Undo", exact: true});
     const redo = page.getByRole("button", {name: "Redo", exact: true});
     await undo.waitFor({timeout: 15000});
-    const store = key => page.evaluate(key => JSON.parse(localStorage.getItem("saved_" + key))?.value ?? [], key);
+    const store = async key => {
+      await page.getByText("Syncing changes", { exact: true }).waitFor({ state: "hidden" });
+      return state.document[key];
+    };
     const point = async () => {
       const {x, y} = (await store("elements")).find(element => element.id === "visible");
       return {x, y};
@@ -207,7 +235,7 @@ async function main() {
     ],connections:[{id:"ic",arrowElementId:"ia",startElementId:"i1",endElementId:"i2"}]};
     const edgesBefore=(await store("connections")).filter(c=>!c.isDeleted).length;
     await chooser.setFiles({name:"fixture.flowdraw.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(fixture))});
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("saved_elements")).value.some(e=>e.text==="Imported node"&&!e.isDeleted));
+    assert.ok((await visible()).some(e => e.text === "Imported node"), "Imported node committed");
     assert.equal((await store("connections")).filter(c=>!c.isDeleted).length,edgesBefore+1);
     await undo.click();
     assert.equal((await visible()).some(e=>e.text==="Imported node"),false);
@@ -240,6 +268,7 @@ async function main() {
     console.log("Crossing the start, shape tool over selection, handles, resize, frame move, line, pencil, empty click, erase, undo and redo passed.");
   } finally {
     await browser.close();
+    await io.close();
     await vite.close();
     server.close();
   }
