@@ -99,13 +99,17 @@ export function validateDocument(document: DiagramDocument, catalog: ComponentCa
 }
 
 export function introducedIssues(before: DiagramDocument, after: DiagramDocument, catalog?: ComponentCatalog): DiagramIssue[] {
+  return additionalIssues(validateDocument(before, catalog), validateDocument(after, catalog));
+}
+
+export function additionalIssues(before: readonly DiagramIssue[], after: readonly DiagramIssue[]): DiagramIssue[] {
   const key = (issue: DiagramIssue) => JSON.stringify([issue.code, issue.entityId, issue.path, issue.message]);
   const counts = new Map<string, number>();
-  for (const issue of validateDocument(before, catalog)) {
+  for (const issue of before) {
     const id = key(issue);
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  return validateDocument(after, catalog).filter(issue => {
+  return after.filter(issue => {
     const id = key(issue), count = counts.get(id) ?? 0;
     if (count) counts.set(id, count - 1);
     return count === 0;

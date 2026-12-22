@@ -1,19 +1,27 @@
 import { componentCatalog, type ComponentCatalog } from "./catalog.js";
-import { equalJson, isJson, jsonObject, type DiagramIssue } from "./codec.js";
+import { decodeDiagram, equalJson, isJson, jsonObject, type DiagramIssue } from "./codec.js";
 import { defaultStyle, type ArrowElement, type Connection, type DiagramDocument, type DrawElement,
-  type EntitySemantics, type JsonObject, type Point, type RelationshipSemantics } from "./model.js";
-import { alignElements, bboxOf, distributeElements, moveWithFrames, wrapInFrame,
-  type AlignMode, type Box, type DistributeMode } from "./diagramOps.js";
+  type ElementStyle, type EntitySemantics, type Json, type JsonObject, type Point, type RelationshipSemantics } from "./model.js";
+import { alignElements, bboxOf, bringForward, distributeElements, duplicateElements, frameDescendants, moveWithFrames, remapImportIds, resizeWithAspect, sendBackward, wrapInFrame,
+  type AlignMode, type Box, type DistributeMode, type ResizeDirectionKind } from "./diagramOps.js";
 import { resolveAnchor } from "./anchors.js";
 import { applyShapePatches, reassignEndpoint } from "./connectionEdit.js";
-import { introducedIssues } from "./validation.js";
+import { additionalIssues, validateDocument } from "./validation.js";
 
 type Placement =
   | { kind: "absolute"; point: Point }
   | { kind: "relative"; anchorId: string; side: "right" | "left" | "above" | "below"; gap?: number }
   | { kind: "between"; from: string; to: string };
 
-type End = { elementId: string } | { point: Point };
+export type OperationEndpoint = { elementId: string; point?: Point } | { point: Point };
+type End = OperationEndpoint;
+export type StylePatch = Partial<Omit<ElementStyle, "text">>;
+export type ConnectorPresentation = Partial<Pick<ArrowElement, "routing" | "startArrow" | "lineStyle" | "waypoints">>;
+type Primitive =
+  | { type: "rectangle" | "ellipse" | "diamond" | "rhombus" | "frame" | "text"; bounds: Box; text?: string }
+  | { type: "line"; start: Point; end: Point }
+  | { type: "freedraw"; points: Point[] };
+export const MAX_STROKE_POINTS = 8192;
 interface ComponentInput {
   id: string;
   technology: string;
@@ -22,6 +30,17 @@ interface ComponentInput {
   placement: Placement;
 }
 export type DiagramOperation =
+  | { kind: "primitive.create"; id: string; primitive: Primitive; style?: StylePatch }
+  | { kind: "element.style"; ids: readonly string[]; style: StylePatch }
+  | { kind: "elements.translate"; ids: readonly string[]; delta: Point }
+  | { kind: "elements.rotate"; ids: readonly string[]; pivot: Point; degrees: number }
+  | { kind: "element.bounds"; id: string; bounds: Partial<Box> }
+  | { kind: "element.resizeHandle"; id: string; handle: ResizeDirectionKind; delta: Point }
+  | { kind: "line.endpoint"; id: string; end: "start" | "end"; point: Point }
+  | { kind: "connector.presentation"; id: string; presentation: ConnectorPresentation }
+  | { kind: "elements.order"; ids: readonly string[]; direction: "forward" | "backward" }
+  | { kind: "elements.duplicate"; ids: readonly string[]; idPrefix: string }
+  | { kind: "document.import"; source: Json; idPrefix: string }
   | { kind: "component.create"; component: ComponentInput }
   | { kind: "component.replaceTechnology"; id: string; technology: string; properties?: JsonObject }
   | { kind: "component.setProperties"; id: string; properties: JsonObject }
@@ -47,7 +66,7 @@ export interface ChangeSet {
   connectionIds: string[];
 }
 export type ApplyResult =
-  | { ok: true; document: DiagramDocument; changes: ChangeSet }
+  | { ok: true; document: DiagramDocument; changes: ChangeSet; legacyIssues?: DiagramIssue[] }
   | { ok: false; errors: DiagramIssue[] };
 
 const fields = (value: unknown): Record<string, unknown> =>
@@ -56,10 +75,36 @@ const id = (value: unknown): value is string => typeof value === "string" && !!v
 const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const positive = (value: unknown) => number(value) && value > 0;
 const point = (value: unknown) => number(fields(value).x) && number(fields(value).y);
+const choice = (value: unknown, values: readonly string[]) => typeof value === "string" && values.includes(value);
+const within = (value: unknown, min: number, max: number) => number(value) && value >= min && value <= max;
+const points = (value: unknown) => Array.isArray(value) && value.length <= MAX_STROKE_POINTS && value.every(point);
+const allowedFields = (value: unknown, checks: Record<string, (value: unknown) => boolean>) =>
+  jsonObject(value) && Object.entries(value).every(([key, item]) => Object.hasOwn(checks, key) && checks[key](item));
+const color = (value: unknown) => typeof value === "string" && value.length <= 128 &&
+  /^(?:#[a-f\d]{3,8}|[a-z]+|(?:rgba?|hsla?)\([\d.,%+\- /]+\))$/i.test(value);
+const stylePatch = (value: unknown) => allowedFields(value, {
+  strokeColor: color, backgroundColor: color, strokeWidth: value => within(value, 0, 100),
+  opacity: value => within(value, 0, 1), fillStyle: value => choice(value, ["solid", "hachure"]),
+  fontSize: value => within(value, 1, 512), fontFamily: value => typeof value === "string" && value.length <= 256,
+  textAlign: value => choice(value, ["left", "center", "right"]), cornerRadius: value => within(value, 0, 10000),
+});
+const boundsPatch = (value: unknown) => allowedFields(value, { x: number, y: number, width: positive, height: positive });
+
+function primitiveInput(value: unknown) {
+  const primitive = fields(value);
+  if (primitive.type === "line") return point(primitive.start) && point(primitive.end) && !equalJson(primitive.start, primitive.end);
+  if (primitive.type === "freedraw") return points(primitive.points) && Array.isArray(primitive.points) && primitive.points.length >= 2;
+  const bounds = fields(primitive.bounds);
+  return choice(primitive.type, ["rectangle", "ellipse", "diamond", "rhombus", "frame", "text"]) &&
+    point(bounds) && positive(bounds.width) && positive(bounds.height) && optionalString(primitive.text);
+}
 const ids = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 1000 && value.every(id);
 const optionalString = (value: unknown) => value === undefined || typeof value === "string";
 const optionalProperties = (value: unknown) => value === undefined || jsonObject(value);
-const endpoint = (value: unknown) => id(fields(value).elementId) || point(fields(value).point);
+const endpoint = (value: unknown) => {
+  const end = fields(value);
+  return end.elementId === undefined ? point(end.point) : id(end.elementId) && (end.point === undefined || point(end.point));
+};
 function placement(value: unknown) {
   const p = fields(value);
   if (p.kind === "absolute") return point(p.point);
@@ -79,6 +124,12 @@ function semantics(value: unknown, relationship: boolean) {
 function isOperation(value: unknown): value is DiagramOperation {
   const op = fields(value);
   switch (op.kind) {
+    case "element.style": return ids(op.ids) && stylePatch(op.style);
+    case "elements.translate": return ids(op.ids) && point(op.delta);
+    case "elements.rotate": return ids(op.ids) && point(op.pivot) && number(op.degrees);
+    case "elements.order": return ids(op.ids) && choice(op.direction, ["forward", "backward"]);
+    case "elements.duplicate": return ids(op.ids) && id(op.idPrefix);
+    case "document.import": return id(op.idPrefix) && (Array.isArray(op.source) || Array.isArray(fields(op.source).elements));
     case "component.create": {
       const c = fields(op.component);
       return id(c.id) && id(c.technology) && optionalString(c.name) && optionalProperties(c.properties) && placement(c.placement);
@@ -88,6 +139,15 @@ function isOperation(value: unknown): value is DiagramOperation {
   }
   if (!id(op.id)) return false;
   switch (op.kind) {
+    case "primitive.create": return primitiveInput(op.primitive) && (op.style === undefined || stylePatch(op.style));
+    case "element.bounds": return boundsPatch(op.bounds);
+    case "element.resizeHandle": return choice(op.handle, ["n", "ne", "e", "se", "s", "sw", "w", "nw"]) && point(op.delta);
+    case "line.endpoint": return choice(op.end, ["start", "end"]) && point(op.point);
+    case "connector.presentation": return allowedFields(op.presentation, {
+      routing: value => choice(value, ["orthogonal", "straight", "curved"]),
+      startArrow: value => typeof value === "boolean",
+      lineStyle: value => choice(value, ["solid", "dashed", "dotted"]), waypoints: points,
+    });
     case "component.replaceTechnology": return id(op.technology) && optionalProperties(op.properties);
     case "component.setProperties": return jsonObject(op.properties);
     case "element.rename": return typeof op.name === "string";
@@ -178,12 +238,12 @@ function placed(document: DiagramDocument, intent: Placement, bounds: Box, avoid
 }
 
 function target(document: DiagramDocument, end: End, toward?: Point) {
-  if ("point" in end) return { point: end.point };
+  if (!("elementId" in end)) return { point: end.point };
   const element = findElement(document, end.elementId);
   if (element.type === "arrow" || element.type === "line" || element.type === "opaque") {
     reject("invalid-endpoint", "endpoint", "Choose a connectable shape or a free point.", element.id);
   }
-  return { elementId: element.id, point: resolveAnchor(element, { toward }) };
+  return { elementId: element.id, point: end.point ?? resolveAnchor(element, { toward }) };
 }
 
 function replaceElement(document: DiagramDocument, element: DrawElement): DiagramDocument {
@@ -217,8 +277,163 @@ function resize(element: DrawElement, width: number, height: number): DrawElemen
   return { ...element, width, height };
 }
 
+function pointsBounds(points: readonly Point[]): Box {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const { x, y } of points) {
+    left = Math.min(left, x); top = Math.min(top, y);
+    right = Math.max(right, x); bottom = Math.max(bottom, y);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function allocateIds(document: DiagramDocument, prefix: string) {
+  const used = new Set([...document.elements, ...document.connections].map(entity => entity.id));
+  let index = 0;
+  return () => {
+    let next: string;
+    do next = prefix + ":" + ++index; while (used.has(next));
+    used.add(next);
+    return next;
+  };
+}
+
+function primitiveElement(id: string, primitive: Primitive, appearance?: StylePatch): DrawElement {
+  const common = { ...baseElement, id, connectionIds: [], style: { ...defaultStyle, ...appearance } };
+  if (primitive.type === "line") return { ...common, ...pointsBounds([primitive.start, primitive.end]),
+    type: "line", startPoint: primitive.start, endPoint: primitive.end };
+  if (primitive.type === "freedraw") return { ...common, ...pointsBounds(primitive.points), type: "freedraw", points: primitive.points };
+  const { x, y, width, height } = primitive.bounds;
+  const base = { ...common, x, y, width, height, text: primitive.text };
+  if (primitive.type === "frame") return { ...base, type: "frame", children: [] };
+  if (primitive.type === "text") return { ...base, type: "text", text: primitive.text ?? "" };
+  return { ...base, type: primitive.type };
+}
+
+function resizeFromHandle(element: DrawElement, handle: ResizeDirectionKind, delta: Point): Box {
+  if (element.type === "icon") return resizeWithAspect(bboxOf(element), handle, delta.x, delta.y);
+  const west = handle.includes("w"), east = handle.includes("e");
+  const north = handle.includes("n"), south = handle.includes("s");
+  const width = west || east ? Math.max(5, element.width + delta.x * (west ? -1 : 1)) : element.width;
+  const height = north || south ? Math.max(5, element.height + delta.y * (north ? -1 : 1)) : element.height;
+  return { x: element.x + (west ? element.width - width : 0),
+    y: element.y + (north ? element.height - height : 0), width, height };
+}
+
+function rotateSelection(document: DiagramDocument, ids: readonly string[], pivot: Point, degrees: number) {
+  const selected = new Set(ids);
+  const attached = new Set(document.connections.filter(c => !c.isDeleted && (c.startElementId || c.endElementId)).map(c => c.arrowElementId));
+  const angle = degrees % 360 * Math.PI / 180;
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  return document.elements.map(element => {
+    if (!selected.has(element.id) || element.isDeleted || attached.has(element.id) || !angle) return element;
+    const dx = element.x + element.width / 2 - pivot.x, dy = element.y + element.height / 2 - pivot.y;
+    const x = pivot.x + dx * cos - dy * sin - element.width / 2;
+    const y = pivot.y + dx * sin + dy * cos - element.height / 2;
+    const shifted = moveWithFrames([element], new Map([[element.id, { x: x - element.x, y: y - element.y }]]))[0];
+    return { ...shifted, angle: (element.angle + angle) % (2 * Math.PI) };
+  });
+}
+
+function duplicateSelection(document: DiagramDocument, ids: readonly string[], prefix: string) {
+  const selected = new Set(ids);
+  for (const id of ids) {
+    if (editable(document, id).type !== "frame") continue;
+    for (const child of frameDescendants([...document.elements], id)) {
+      if (document.elements.some(el => el.id === child && !el.isDeleted)) {
+        editable(document, child);
+        selected.add(child);
+      }
+    }
+  }
+  for (const link of document.connections) {
+    if (!link.isDeleted && link.startElementId && link.endElementId &&
+      selected.has(link.startElementId) && selected.has(link.endElementId)) selected.add(link.arrowElementId);
+  }
+  const result = duplicateElements([...document.elements], [...document.connections], [...selected], allocateIds(document, prefix));
+  const original = new Map(document.elements.map(el => [el.id, el]));
+  return { ...document, connections: result.connections, elements: result.elements.map(el => {
+    const source = original.get(el.id);
+    return el.isSelected === (source?.isSelected ?? false) ? el : { ...el, isSelected: source?.isSelected ?? false };
+  }) };
+}
+
+function importDocument(document: DiagramDocument, source: Json, prefix: string): DiagramDocument {
+  const decoded = decodeDiagram(source);
+  if (decoded.diagnostics.length || decoded.document.elements.some(el => el.type === "opaque")) {
+    reject("unsupported-import", "source", "This import contains unsupported records that cannot be remapped safely.");
+  }
+  const elements = decoded.document.elements.filter(el => !el.isDeleted);
+  const ids = new Set(elements.map(el => el.id));
+  const connections = decoded.document.connections.filter(c => !c.isDeleted && ids.has(c.arrowElementId));
+  if (ids.size !== elements.length || new Set(connections.map(c => c.id)).size !== connections.length) {
+    reject("duplicate-import-id", "source", "The import contains duplicate IDs.");
+  }
+  const allocate = allocateIds(document, prefix);
+  const imported = remapImportIds(elements, connections, allocate);
+  const linked = new Set(imported.connections.map(c => c.arrowElementId));
+  for (const el of imported.elements) {
+    if (el.type !== "arrow" || linked.has(el.id)) continue;
+    imported.connections.push({ id: el.connectionId, arrowElementId: el.id, version: 0, versionNonce: 0, isDeleted: false });
+  }
+  return { ...document, elements: [...document.elements, ...imported.elements],
+    connections: [...document.connections, ...imported.connections] };
+}
+
 function execute(document: DiagramDocument, op: DiagramOperation, catalog: ComponentCatalog): DiagramDocument {
   switch (op.kind) {
+    case "primitive.create":
+      availableId(document, op.id);
+      return { ...document, elements: [...document.elements, primitiveElement(op.id, op.primitive, op.style)] };
+    case "element.style": {
+      for (const id of op.ids) editable(document, id);
+      const selected = new Set(op.ids);
+      return { ...document, elements: document.elements.map(el => selected.has(el.id) ? { ...el, style: { ...el.style, ...op.style } } : el) };
+    }
+    case "elements.translate":
+      for (const id of op.ids) editable(document, id);
+      return { ...document, elements: moveWithFrames([...document.elements], new Map(op.ids.map(id => [id, op.delta]))) };
+    case "elements.rotate":
+      for (const id of op.ids) editable(document, id);
+      return { ...document, elements: rotateSelection(document, op.ids, op.pivot, op.degrees) };
+    case "element.bounds": {
+      const el = editable(document, op.id);
+      const x = op.bounds.x ?? el.x, y = op.bounds.y ?? el.y;
+      const width = op.bounds.width ?? el.width, height = op.bounds.height ?? el.height;
+      if (el.type === "freedraw") {
+        const sx = el.width ? width / el.width : 1, sy = el.height ? height / el.height : 1;
+        return replaceElement(document, { ...el, x, y, width, height,
+          points: el.points.map(point => ({ x: x + (point.x - el.x) * sx, y: y + (point.y - el.y) * sy })) });
+      }
+      if (op.bounds.width === undefined && op.bounds.height === undefined) {
+        return { ...document, elements: moveWithFrames([...document.elements], new Map([[el.id, { x: x - el.x, y: y - el.y }]])) };
+      }
+      return replaceElement(document, { ...resize(el, width, height), x, y });
+    }
+    case "element.resizeHandle": {
+      const el = editable(document, op.id);
+      const bounds = resizeFromHandle(el, op.handle, op.delta);
+      return replaceElement(document, { ...resize(el, bounds.width, bounds.height), ...bounds });
+    }
+    case "line.endpoint": {
+      const el = editable(document, op.id);
+      if (el.type !== "line") reject("not-line", "id", "Expected a straight line.", op.id);
+      const startPoint = op.end === "start" ? op.point : el.startPoint;
+      const endPoint = op.end === "end" ? op.point : el.endPoint;
+      return replaceElement(document, { ...el, ...pointsBounds([startPoint, endPoint]), startPoint, endPoint });
+    }
+    case "connector.presentation": {
+      const el = editable(document, op.id);
+      if (el.type === "arrow") return replaceElement(document, { ...el, ...op.presentation });
+      if (el.type === "line" && Object.keys(op.presentation).every(key => key === "lineStyle")) {
+        return replaceElement(document, { ...el, lineStyle: op.presentation.lineStyle ?? el.lineStyle });
+      }
+      return reject("invalid-presentation", "presentation", "This presentation requires a connector.", op.id);
+    }
+    case "elements.order":
+      for (const id of op.ids) editable(document, id);
+      return { ...document, elements: (op.direction === "forward" ? bringForward : sendBackward)([...document.elements], [...op.ids]) };
+    case "elements.duplicate": return duplicateSelection(document, op.ids, op.idPrefix);
+    case "document.import": return importDocument(document, op.source, op.idPrefix);
     case "component.create": {
       const c = op.component;
       availableId(document, c.id);
@@ -227,7 +442,7 @@ function execute(document: DiagramDocument, op: DiagramOperation, catalog: Compo
       const bounds = { x: 0, y: 0, width: 104, height: 124 };
       const element: DrawElement = { ...baseElement, connectionIds: [], ...bounds, ...placed(document, c.placement, bounds, true),
         id: c.id, type: "icon", icon: c.technology, text: c.name ?? definition.name, properties: c.properties,
-        style: { ...defaultStyle, strokeColor: definition.artwork?.brandColor ?? "#334155" } };
+        style: { ...defaultStyle, backgroundColor: "transparent", fillStyle: "solid", strokeColor: definition.artwork?.brandColor ?? "#334155" } };
       return { ...document, elements: [...document.elements, element] };
     }
     case "component.replaceTechnology": {
@@ -340,9 +555,24 @@ function reconnect(document: DiagramDocument, id: string, end: "start" | "end", 
     elements: applyShapePatches(document.elements.map(el => el.id === arrow.id ? changed.arrow : el), patches) };
 }
 
+export type GesturePreviewOperation = Extract<DiagramOperation, { kind: "elements.translate" | "elements.rotate" |
+  "element.resizeHandle" | "line.endpoint" | "connection.reconnect" | "connector.presentation" }>;
+
+export function previewGesture(document: DiagramDocument, operation: GesturePreviewOperation): DiagramDocument {
+  try {
+    return execute(document, operation, componentCatalog);
+  } catch (error) {
+    if (error instanceof Rejection) return document;
+    throw error;
+  }
+}
+
 function changedIds<T extends { id: string }>(before: readonly T[], after: readonly T[]) {
   const originals = new Map(before.map(item => [item.id, item]));
-  const changes = new Set<string>();
+  const idsAfter = new Set(after.map(item => item.id));
+  const commonBefore = before.filter(item => idsAfter.has(item.id));
+  const commonAfter = after.filter(item => originals.has(item.id));
+  const changes = new Set(commonAfter.filter((item, index) => item.id !== commonBefore[index]?.id).map(item => item.id));
   for (const item of after) {
     if (originals.get(item.id) !== item && !equalJson(originals.get(item.id), item)) changes.add(item.id);
     originals.delete(item.id);
@@ -372,9 +602,10 @@ export function applyBatch(base: DiagramDocument, operations: readonly DiagramOp
         entityId: error.entityId, operationIndex: index }] };
     }
   }
-  const errors = introducedIssues(base, next, catalog);
+  const legacyIssues = validateDocument(base, catalog);
+  const errors = next === base ? [] : additionalIssues(legacyIssues, validateDocument(next, catalog));
   if (errors.length) return { ok: false, errors };
-  return { ok: true, document: next, changes: {
+  return { ok: true, document: next, legacyIssues, changes: {
     elementIds: changedIds(base.elements, next.elements),
     connectionIds: changedIds(base.connections, next.connections),
   } };

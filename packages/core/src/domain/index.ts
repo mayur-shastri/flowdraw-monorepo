@@ -8,3 +8,4 @@ export * from "./validation.js";
 export * from "./operations.js";
 export * from "./inspection.js";
 export * from "./composites.js";
+export * from "./history.js";

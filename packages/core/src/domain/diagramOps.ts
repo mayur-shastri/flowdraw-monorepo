@@ -77,7 +77,7 @@ export function moveWithFrames(
   }
   return elements.map((el) => {
     const d = resolved.get(el.id);
-    if (!d || el.isDeleted) return el;
+    if (!d || el.isDeleted || el.type === "opaque") return el;
     if (el.type === "arrow") {
       const shift = (p: Point): Point => ({ x: p.x + d.x, y: p.y + d.y });
       return {
@@ -233,7 +233,10 @@ export function duplicateElements(
     }
   }
   const shift = (p: Point): Point => ({ x: p.x + OFFSET, y: p.y + OFFSET });
-  const remapConnId = (oldId: string): string => connMap.get(oldId) ?? oldId;
+  const remapBackReferences = (ids: string[]): string[] => ids.flatMap(id => {
+    const copy = connMap.get(id);
+    return copy ? [copy] : [];
+  });
 
   const newIds: string[] = [];
   const copies: DrawElement[] = [];
@@ -250,12 +253,17 @@ export function duplicateElements(
         x: el.x + OFFSET,
         y: el.y + OFFSET,
         isSelected: true,
-        connectionIds: (el.connectionIds ?? []).map(remapConnId),
+        connectionIds: remapBackReferences(el.connectionIds ?? []),
         connectionId: connMap.get(el.connectionId) ?? idFactory(),
         startPoint: shift(el.startPoint),
         endPoint: shift(el.endPoint),
         waypoints: el.waypoints?.map(shift),
       });
+      continue;
+    }
+    if (el.type === "line") {
+      copies.push({ ...el, id: nid, x: el.x + OFFSET, y: el.y + OFFSET,
+        isSelected: true, startPoint: shift(el.startPoint), endPoint: shift(el.endPoint) });
       continue;
     }
     if (el.type === "freedraw") {
@@ -265,7 +273,7 @@ export function duplicateElements(
         x: el.x + OFFSET,
         y: el.y + OFFSET,
         isSelected: true,
-        connectionIds: (el.connectionIds ?? []).map(remapConnId),
+        connectionIds: remapBackReferences(el.connectionIds ?? []),
         points: (el.points ?? []).map(shift),
       });
       continue;
@@ -277,7 +285,7 @@ export function duplicateElements(
         x: el.x + OFFSET,
         y: el.y + OFFSET,
         isSelected: true,
-        connectionIds: (el.connectionIds ?? []).map(remapConnId),
+        connectionIds: remapBackReferences(el.connectionIds ?? []),
         children: el.children.flatMap(child => {
           const mapped = idMap.get(child);
           return mapped ? [mapped] : [];
@@ -291,7 +299,7 @@ export function duplicateElements(
       x: el.x + OFFSET,
       y: el.y + OFFSET,
       isSelected: true,
-      connectionIds: (el.connectionIds ?? []).map(remapConnId),
+      connectionIds: remapBackReferences(el.connectionIds ?? []),
     });
   }
 
