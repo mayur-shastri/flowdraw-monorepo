@@ -80,6 +80,7 @@ done
 authority="$history/$project.collaboration-floor"
 web_reservation="$history/$project.web.activation-reserved"
 watermark="$history/$project.$service.order"
+redis_retry="$history/$project.$service.redis-retry"
 last_order=0
 if [[ -f "$watermark" ]]; then read -r last_order < "$watermark"; fi
 [[ "$last_order" =~ ^(0|[1-9][0-9]{0,9})$ ]] || fail 'Invalid release ordering state'
@@ -88,7 +89,12 @@ if [[ "$action" == deploy && "$service" == web && -f "$authority" && -f "$web_re
     [[ "$order" == "$last_order" && "$order" == "$(cat "$web_reservation")" ]]; then
     reserved_web=true
 fi
-if [[ "$action" == deploy && "$reserved_web" == false ]] && (( order <= last_order )); then
+retrying_redis=false
+if [[ "$action" == deploy && "$service" == api && "$order" == "$last_order" && -f "$redis_retry" ]] &&
+    [[ $(cat "$redis_retry") == "$order $commit $candidate" ]]; then
+    retrying_redis=true
+fi
+if [[ "$action" == deploy && "$reserved_web" == false && "$retrying_redis" == false ]] && (( order <= last_order )); then
     printf 'Skipping stale or already attempted %s deployment at main position %s (recorded %s)\n' "$service" "$order" "$last_order"
     if (( order != last_order )) || [[ "${state[${service^^}_COMMIT]:-}" != "$commit" ||
         "${state[${service^^}_IMAGE]:-}" != "$candidate" ]]; then
@@ -157,6 +163,7 @@ next=$(mktemp "$history/.order.XXXXXX")
 trap 'rm -f -- "$next"' EXIT
 printf '%s\n' "$order" > "$next"
 mv -- "$next" "$watermark"
+rm -f -- "$redis_retry"
 if [[ "$reserved_web" == true ]]; then rm -f -- "$web_reservation"; fi
 
 report_failure() {
@@ -218,17 +225,28 @@ fi
 if [[ "$service" == web && "$compatibility" == 1 && ! -f "$authority" ]]; then
     fail 'The authoritative API must activate before the collaboration web image.'
 fi
+fail_redis_preflight() {
+    if [[ "$action" == deploy ]]; then
+        # No migrations or container replacements have run. Only this exact release may retry.
+        next=$(mktemp "$history/.redis-retry.XXXXXX")
+        printf '%s %s %s\n' "$order" "$commit" "$candidate" > "$next"
+        mv -- "$next" "$redis_retry"
+    fi
+    printf 'FLOWDRAW_PREFLIGHT=redis\n'
+    fail "$1"
+}
+
 if [[ "$service" == api && "$compatibility" == 1 ]]; then
     redis_container=$("${base[@]}" ps -q redis)
-    [[ -n "$redis_container" ]] || fail 'Authoritative Redis is not running'
+    [[ -n "$redis_container" ]] || fail_redis_preflight 'Authoritative Redis is not running'
     for setting in appendonly:yes appendfsync:everysec maxmemory-policy:noeviction; do
         name=${setting%:*}
         actual=$(docker exec "$redis_container" redis-cli --raw CONFIG GET "$name") ||
-            fail 'Cannot verify authoritative Redis settings'
-        [[ "$actual" == "$(printf '%s\n%s' "$name" "${setting#*:}")" ]] || fail "Authoritative Redis requires $setting"
+            fail_redis_preflight 'Cannot verify authoritative Redis settings'
+        [[ "$actual" == "$(printf '%s\n%s' "$name" "${setting#*:}")" ]] || fail_redis_preflight "Authoritative Redis requires $setting"
     done
     [[ $(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}'         "$redis_container") == "${project}_redisdata" ]] ||
-        fail 'Authoritative Redis requires the named persistent /data volume'
+        fail_redis_preflight 'Authoritative Redis requires the named persistent /data volume'
 fi
 
 if [[ "$action" == deploy && "$service" == api ]]; then

@@ -281,10 +281,18 @@ order=900
 export MOCK_COMPATIBLE="$(api e) $(web e) $(api f)"
 if MOCK_REDIS_BAD=yes deploy api "$order" e > "$root/redis-policy.log" 2>&1; then exit 1; fi
 grep -Fq 'Cannot verify authoritative Redis settings' "$root/redis-policy.log"
+grep -Fxq 'FLOWDRAW_PREFLIGHT=redis' "$root/redis-policy.log"
+deploy api "$((order - 1))" e > "$root/stale-preflight.log"
+grep -Fxq 'FLOWDRAW_DEPLOYMENT=skipped' "$root/stale-preflight.log"
+deploy api "$order" f > "$root/different-preflight.log"
+grep -Fxq 'FLOWDRAW_DEPLOYMENT=skipped' "$root/different-preflight.log"
 [[ ! -f "$root/release-history/flowdraw.collaboration-floor" ]]
-if MOCK_START=fail deploy api "$((order + 1))" e > "$root/activation.log" 2>&1; then exit 1; fi
+if MOCK_START=fail deploy api "$order" e > "$root/activation.log" 2>&1; then exit 1; fi
 grep -Fxq "initial_api=$(api e)" "$root/release-history/flowdraw.collaboration-floor"
-[[ $(cat "$root/release-history/flowdraw.web.order") == "$((order + 1))" ]]
+[[ $(cat "$root/release-history/flowdraw.web.order") == "$order" ]]
+[[ ! -f "$root/release-history/flowdraw.api.redis-retry" ]]
+deploy api "$order" e > "$root/attempted-startup.log"
+grep -Fxq 'FLOWDRAW_DEPLOYMENT=skipped' "$root/attempted-startup.log"
 if release rollback api "$((order + 2))" "$(api a)" > "$root/incompatible.log" 2>&1; then exit 1; fi
 grep -Fq 'Rejected incompatible api image' "$root/incompatible.log"
 release rollback api "$((order + 2))" "$(api e)"
@@ -292,7 +300,7 @@ assert_api "$(api e)"
 deploy api "$((order + 3))" f
 release rollback api "$((order + 4))"
 assert_api "$(api e)"
-deploy web "$((order + 1))" e
+deploy web "$order" e
 [[ ! -f "$root/release-history/flowdraw.web.activation-reserved" ]]
 if release rollback web "$((order + 6))" "$legacy_web" > "$root/incompatible-web.log" 2>&1; then exit 1; fi
 grep -Fq 'Rejected incompatible web image' "$root/incompatible-web.log"

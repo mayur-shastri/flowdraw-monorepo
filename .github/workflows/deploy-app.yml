@@ -53,15 +53,13 @@ jobs:
           envs: SERVICE,IMAGE,MAIN_POSITION,APP_COMMIT,SCHEMA_REVISION,REGISTRY_OWNER,FLOWDRAW_ROOT,COMPOSE_PROJECT
           script_path: ${{ runner.temp }}/flowdraw-release.sh
           capture_stdout: true
-      - name: Check result and notify Telegram
+      - name: Check deployment result
         id: result
         if: always()
         env:
           RELEASE_OUTPUT: ${{ steps.ship.outputs.stdout }}
           SSH_OUTCOME: ${{ steps.ship.outcome }}
           SERVICE: ${{ inputs.service }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           set -eu
           output=${RELEASE_OUTPUT//$'\r'/}
@@ -75,16 +73,29 @@ jobs:
             if grep -Eq "^(out: )?FLOWDRAW_MIGRATIONS=$state$" <<< "$output"; then migration=$state; break; fi
           done
           message="FlowDraw $SERVICE release $result (${GITHUB_SHA:0:12}). Database migration $migration."
+          if [[ "$result" == failed ]] && grep -Eq '^(out: )?FLOWDRAW_PREFLIGHT=redis$' <<< "$output"; then
+            message="$message Authoritative Redis preflight failed before migration or container replacement. See docs/PHASE-2C-CUTOVER.md, then rerun this release."
+            echo '::error::Authoritative Redis preflight failed. See the VPS release log and Phase 2C cutover runbook.'
+          fi
+          printf 'message=%s\n' "$message" >> "$GITHUB_OUTPUT"
           if [[ "$result" == success ]]; then
             echo 'released=true' >> "$GITHUB_OUTPUT"
           else
             echo 'released=false' >> "$GITHUB_OUTPUT"
           fi
           printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -n "$TELEGRAM_BOT_TOKEN" && -n "$TELEGRAM_CHAT_ID" ]]; then
-            curl --fail --silent --max-time 15 -o /dev/null \
-              --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$message" \
-              "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" ||
-              echo '::warning::Could not send the deployment notification.'
-          fi
           [[ "$result" != failed ]]
+      - name: Send optional Telegram notification
+        if: always() && steps.result.outputs.message != ''
+        env:
+          MESSAGE: ${{ steps.result.outputs.message }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [[ -z "$TELEGRAM_BOT_TOKEN" || -z "$TELEGRAM_CHAT_ID" ]]; then
+            exit 0
+          fi
+          curl --fail --silent --max-time 15 -o /dev/null \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$MESSAGE" \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" ||
+            echo '::warning::Could not send the deployment notification.'
